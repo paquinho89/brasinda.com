@@ -9,6 +9,13 @@ export interface Evento {
   tituloEvento: string;
   descripcionEvento: string;
   imagen: File | null;
+  pregunta1: string;
+  resposta1: string[];
+  tipoResposta1: "libre" | "opciones";
+  pregunta2: string;
+  resposta2: string[];
+  tipoResposta2: "libre" | "opciones";
+  mostrarPregunta2: boolean;
   fecha: string;
   data_evento_inicio?: string;
   data_evento_fin?: string;
@@ -58,6 +65,13 @@ export function CreateEventLayout() {
     tituloEvento: "",
     descripcionEvento: "",
     imagen: null as File | null,
+    pregunta1: "",
+    resposta1: ["", ""],
+    tipoResposta1: "libre",
+    pregunta2: "",
+    resposta2: ["", ""],
+    tipoResposta2: "libre",
+    mostrarPregunta2: false,
     fecha: "",
     data_evento_inicio: "",
     data_evento_fin: "",
@@ -90,12 +104,24 @@ export function CreateEventLayout() {
     try {
       const raw = localStorage.getItem("eventoDraft");
       if (!raw) return defaultEvento;
-      const parsed = JSON.parse(raw);
+      const { preguntasVersion, ...parsed }: Partial<Evento> & { preguntasVersion?: number } = JSON.parse(raw);
+      const adaptarRespostas = (respostas: string[] | undefined, iniciais: string[]) => {
+        const gardadas = respostas ?? iniciais;
+        if (!preguntasVersion && gardadas.length === 3 && gardadas[2] === "") {
+          return gardadas.slice(0, 2);
+        }
+        return gardadas;
+      };
       return {
         ...defaultEvento,
         ...parsed,
+        resposta1: adaptarRespostas(parsed.resposta1, defaultEvento.resposta1),
+        resposta2: adaptarRespostas(parsed.resposta2, defaultEvento.resposta2),
+        tipoResposta1: parsed.tipoResposta1 ?? (parsed.resposta1?.some(r => r.trim()) ? "opciones" : "libre"),
+        tipoResposta2: parsed.tipoResposta2 ?? (parsed.resposta2?.some(r => r.trim()) ? "opciones" : "libre"),
+        mostrarPregunta2: parsed.mostrarPregunta2 ?? Boolean(parsed.pregunta2?.trim() || parsed.resposta2?.some(r => r.trim())),
         imagen: null,
-      } as Evento;
+      };
     } catch (e) {
       return defaultEvento;
     }
@@ -104,7 +130,7 @@ export function CreateEventLayout() {
   // Gardar automaticamente no localStorage cada vez que `evento` cambia.
   useEffect(() => {
     try {
-      const toSave = { ...evento, imagen: null } as any;
+      const toSave = { ...evento, imagen: null, preguntasVersion: 1 };
       localStorage.setItem("eventoDraft", JSON.stringify(toSave));
     } catch (e) {
       // Non bloqueamos a UI por erros de almacenamiento
@@ -118,6 +144,7 @@ export function CreateEventLayout() {
     "/crear-evento/tipo",
     "/crear-evento/titulo",
     "/crear-evento/cartel",
+    "/crear-evento/preguntas",
     "/crear-evento/fecha",
     "/crear-evento/peche-taquilla",
     "/crear-evento/lugar",

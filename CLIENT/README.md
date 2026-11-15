@@ -1,5 +1,20 @@
 # React + TypeScript + Vite
 
+## Preguntas para a reserva
+
+Ao crear un evento pódense engadir ata dúas preguntas opcionais, con resposta
+libre ou con tantas opcións como se precisen. O comprador debe responder cada
+pregunta e pode seleccionar varias opcións cando existan; a resposta gárdase en todas as
+entradas da reserva e aparece no listado do organizador. As invitacións
+creadas polo organizador non requiren respostas.
+O PDF do listado inclúe as respostas e só pode descargalo o organizador do evento.
+Para configurar unha segunda pregunta, usa o botón «Engadir Pregunta 2».
+Ao editar un evento pódense modificar ou engadir preguntas; as respostas das
+reservas anteriores conservan a pregunta que se amosou ao facer a reserva.
+
+O backend precisa aplicar as migracións con `python BACKEND/manage.py migrate`
+antes de utilizar esta funcionalidade.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

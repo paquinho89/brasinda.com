@@ -24,6 +24,22 @@ interface InvitacionData {
   data_creacion: string | null;
   email: string | null;
   codigo_validacion: string | null;
+  pregunta1: string;
+  resposta1: string[];
+  pregunta2: string;
+  resposta2: string[];
+}
+
+function RespostasEntrada({ invitacion }: { invitacion: InvitacionData }) {
+  return (
+    <td>
+      {([1, 2] as const).map(numero => invitacion[`pregunta${numero}`] && (
+        <div key={numero}>
+          <strong>{invitacion[`pregunta${numero}`]}</strong>: {invitacion[`resposta${numero}`].join(", ")}
+        </div>
+      ))}
+    </td>
+  );
 }
 
 const formatPrezo = (tipo: string, valor: string | null): string => {
@@ -38,9 +54,11 @@ export default function ListadoEntradas() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [invitacionsData, setInvitacionsData] = useState<InvitacionData[]>([]);
+  const haiRespostas = invitacionsData.some(inv => inv.pregunta1 || inv.pregunta2);
   const [loading, setLoading] = useState(true);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [filterZona, setFilterZona] = useState<string>("");
   const [filterTipoReserva, setFilterTipoReserva] = useState<string>("");
   const [eventoNome, setEventoNome] = useState<string>("");
@@ -57,6 +75,27 @@ export default function ListadoEntradas() {
   const [currentInvitacion, setCurrentInvitacion] = useState<InvitacionData | null>(null);
   const [nomeTitularToSend, setNomeTitularToSend] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
+
+  async function descargarListado() {
+    if (!id) return;
+    setPdfError(null);
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(`${API_BASE_URL}/crear-eventos/${id}/descargar-listado-pdf/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error("Non se puido descargar o listado. Comproba que iniciaches sesión como organizador.");
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `listado_evento_${id}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      console.error("Erro ao descargar o listado", e);
+      setPdfError("Non se puido descargar o listado. Comproba que iniciaches sesión como organizador.");
+    }
+  }
 
   // Validación básica de email
   function isValidEmail(email: string) {
@@ -386,21 +425,13 @@ export default function ListadoEntradas() {
                 <button
                   type="button"
                   className="reserva-entrada-btn"
-                  onClick={() => {
-                    if (id) {
-                      // Evitar duplicado de /eventos/eventos
-                      let url = API_BASE_URL.replace(/\/+$/, '');
-                      if (!/\/eventos\/?$/.test(url)) {
-                        url += '/eventos';
-                      }
-                      window.open(`${url}/${id}/descargar-listado-pdf/`, '_blank');
-                    }
-                  }}
+                  onClick={descargarListado}
                 >
                   Descargar Listado
                 </button>
               </div>
             )}
+            {pdfError && <div role="alert" className="alert alert-danger mt-2">{pdfError}</div>}
           </div>
 
           <div className="card-body">
@@ -518,6 +549,7 @@ export default function ListadoEntradas() {
                             <th>Código Validación</th>
                             <th>Prezo</th>
                             <th>Tipo de Reserva</th>
+                            {haiRespostas && <th>Respostas da reserva</th>}
                             <th className="no-print" style={{ width: "180px" }}></th>
                           </>
                         ) : (
@@ -530,6 +562,7 @@ export default function ListadoEntradas() {
                             <th>Código Validación</th>
                             <th>Prezo</th>
                             <th>Tipo de Reserva</th>
+                            {haiRespostas && <th>Respostas da reserva</th>}
                             <th className="no-print" style={{ width: "180px" }}></th>
                           </>
                         )}
@@ -566,6 +599,7 @@ export default function ListadoEntradas() {
                                 <td>{invitacion.codigo_validacion || "-"}</td>
                                 <td>{formatPrezo(invitacion.tipo_reserva, invitacion.prezo_entrada)}</td>
                                 <td>{formatTipoReservaDisplay(invitacion.tipo_reserva)}</td>
+                                {haiRespostas && <RespostasEntrada invitacion={invitacion} />}
                                 <td className="no-print text-center">
                                   {editingId !== invitacion.id && (
                                     <>
@@ -669,6 +703,7 @@ export default function ListadoEntradas() {
                                 <td>{invitacion.codigo_validacion || "-"}</td>
                                 <td>{formatPrezo(invitacion.tipo_reserva, invitacion.prezo_entrada)}</td>
                                 <td>{formatTipoReservaDisplay(invitacion.tipo_reserva)}</td>
+                                {haiRespostas && <RespostasEntrada invitacion={invitacion} />}
                                 <td className="no-print text-center">
                                   {invitacion.tipo_reserva === "invitacion" && (
                                     <>
@@ -730,7 +765,7 @@ export default function ListadoEntradas() {
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={esSinPlano ? 7 : 10} className="text-center text-muted py-4">
+                          <td colSpan={(esSinPlano ? 7 : 10) + (haiRespostas ? 1 : 0)} className="text-center text-muted py-4">
                             Non hai invitacións reservadas
                           </td>
                         </tr>
@@ -752,16 +787,7 @@ export default function ListadoEntradas() {
                   <button
                   type="button"
                   className="reserva-entrada-btn"
-                  onClick={() => {
-                    if (id) {
-                      // Evitar duplicado de /eventos/eventos
-                      let url = API_BASE_URL.replace(/\/+$/, '');
-                      if (!/\/eventos\/?$/.test(url)) {
-                        url += '/eventos';
-                      }
-                      window.open(`${url}/${id}/descargar-listado-pdf/`, '_blank');
-                    }
-                  }}
+                  onClick={descargarListado}
                 >
                   Descargar Listado
                 </button>

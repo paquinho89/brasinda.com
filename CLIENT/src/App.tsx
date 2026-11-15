@@ -48,6 +48,7 @@ import { CreateEventLayout } from './pages/crearEvento/0ElementoPadre';
 import TipoEvento from './pages/crearEvento/1TipoEvento';
 import TituloEvento from './pages/crearEvento/2TituloEventoDescripcion';
 import Imagen from './pages/crearEvento/3Imagen';
+import Preguntas from './pages/crearEvento/3bPreguntas';
 import Fecha from './pages/crearEvento/4Fecha';
 import PecheTaquilla from './pages/crearEvento/4bPecheTaquilla';
 import Lugar from './pages/crearEvento/5Lugar';
@@ -167,6 +168,7 @@ function App() {
               <Route path="tipo" element={<TipoEvento />} />
               <Route path="titulo" element={<TituloEvento />} />
               <Route path="cartel" element={<Imagen />} />
+              <Route path="preguntas" element={<Preguntas />} />
               <Route path="fecha" element={<Fecha />} />
               <Route path="peche-taquilla" element={<PecheTaquilla />} />
               <Route path="lugar" element={<Lugar />} />

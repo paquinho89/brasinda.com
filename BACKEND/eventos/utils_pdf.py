@@ -463,11 +463,15 @@ def xerar_pdf_listado(evento, reservas):
     from reportlab.lib import colors
 
     from reportlab.platypus import SimpleDocTemplate, Spacer, Paragraph
+    from reportlab.lib.pagesizes import landscape
     from reportlab.pdfbase.pdfmetrics import stringWidth
     import os
 
     buffer = BytesIO()
-    width, height = A4
+    reservas = list(reservas)
+    hai_respostas = any(r.pregunta1 or r.pregunta2 for r in reservas)
+    pagesize = landscape(A4) if hai_respostas else A4
+    width, height = pagesize
     left_margin = 40
     right_margin = 40
     top_margin = 40
@@ -539,7 +543,6 @@ def xerar_pdf_listado(evento, reservas):
         from xml.sax.saxutils import escape
         return escape(str(value))
 
-    reservas = list(reservas)
     sen_plano = bool(reservas) and all(getattr(r, "zona", None) == "sen-plano" for r in reservas)
     # Índices das columnas Zona, Fila e Butaca, que non aplican sen plano
     ocultas = {1, 2, 3} if sen_plano else set()
@@ -547,7 +550,10 @@ def xerar_pdf_listado(evento, reservas):
     def filtrar(valores):
         return [v for i, v in enumerate(valores) if i not in ocultas]
 
-    data = [[Paragraph(h, head) for h in filtrar(["Nº", "Zona", "Fila", "Butaca", "Nome", "Email", "Tipo", "Prezo", "Código"])]]
+    headers = filtrar(["Nº", "Zona", "Fila", "Butaca", "Nome", "Email", "Tipo", "Prezo", "Código"])
+    if hai_respostas:
+        headers.append("Respostas")
+    data = [[Paragraph(h, head) for h in headers]]
     for numero, r in enumerate(reservas, start=1):
         zona = getattr(r, "zona", "") or "-"
         fila = getattr(r, "fila", "") or "-"
@@ -573,14 +579,24 @@ def xerar_pdf_listado(evento, reservas):
                 except Exception:
                     prezo = f"{prezo_val} €"
         codigo = getattr(r, "codigo_validacion", "") or "-"
-        data.append([Paragraph(esc(v), cell) for v in filtrar([numero, zona, fila, butaca, nome, email, tipo, prezo, codigo])])
+        row = [Paragraph(esc(v), cell) for v in filtrar([numero, zona, fila, butaca, nome, email, tipo, prezo, codigo])]
+        if hai_respostas:
+            respostas = []
+            for pregunta, valores in ((r.pregunta1, r.resposta1), (r.pregunta2, r.resposta2)):
+                if pregunta:
+                    texto = f"{pregunta}: {', '.join(valores)}"
+                    respostas.append(esc(texto).replace("\n", "<br/>"))
+            row.append(Paragraph("<br/>".join(respostas) if respostas else "-", cell))
+        data.append(row)
 
     total_width = width - left_margin - right_margin
     # Nº, Zona, Fila, Butaca, Nome, Email, Tipo, Prezo, Código
     proportions = filtrar([0.05, 0.08, 0.07, 0.10, 0.18, 0.21, 0.10, 0.08, 0.13])
+    if hai_respostas:
+        proportions.append(0.30)
     suma = sum(proportions)
     col_widths = [p / suma * total_width for p in proportions]
-    table = Table(data, colWidths=col_widths, repeatRows=1)
+    table = Table(data, colWidths=col_widths, repeatRows=1, splitInRow=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f7f7f7")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -594,7 +610,7 @@ def xerar_pdf_listado(evento, reservas):
     ]))
 
     doc = SimpleDocTemplate(
-        buffer, pagesize=A4,
+        buffer, pagesize=pagesize,
         leftMargin=left_margin, rightMargin=right_margin,
         topMargin=top_margin, bottomMargin=bottom_margin,
     )

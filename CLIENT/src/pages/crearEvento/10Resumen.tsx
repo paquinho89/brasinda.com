@@ -6,6 +6,7 @@ import { Button, Container, Card } from "react-bootstrap";
 import type { OutletContext } from "./0ElementoPadre";
 import API_BASE_URL from "../../utils/api";
 import { FaArrowLeft } from "react-icons/fa";
+import { serializarPreguntas } from "./CamposPreguntas";
 
 const Resumen: React.FC = () => {
   const { evento } = useOutletContext<OutletContext>();
@@ -59,6 +60,11 @@ const Resumen: React.FC = () => {
     formData.append("tipo_evento", evento.tipo);
     formData.append("nome_evento", evento.tituloEvento);
     formData.append("descripcion_evento", evento.descripcionEvento);
+    const preguntas = serializarPreguntas(evento);
+    for (const numero of [1, 2] as const) {
+      formData.append(`pregunta${numero}`, preguntas[`pregunta${numero}`]);
+      formData.append(`resposta${numero}`, JSON.stringify(preguntas[`resposta${numero}`]));
+    }
     if (evento.imagen) {
       formData.append("imaxe_evento", evento.imagen);
     } else {
@@ -215,6 +221,13 @@ const Resumen: React.FC = () => {
                 {evento.descripcionEvento || "-"}
               </div>
             </div>
+
+            {([1, 2] as const).map(numero => evento[`pregunta${numero}`].trim() && (
+              <div className="row mb-3" key={numero}>
+                <div className="col-md-6"><strong>{evento[`pregunta${numero}`]}</strong></div>
+                <div className="col-md-6">{evento[`tipoResposta${numero}`] === "libre" ? "Resposta libre" : evento[`resposta${numero}`].filter(r => r.trim()).join(", ")}</div>
+              </div>
+            ))}
 
             <div className="row mb-3">
               <div className="col-md-6">

@@ -20,6 +20,23 @@ class EventoSerializer(serializers.ModelSerializer):
         read_only_fields = ['organizador', 'entradas_vendidas', 'entradas_reservadas']
         extra_fields = ['slug']
 
+    def validate(self, attrs):
+        for numero in (1, 2):
+            pregunta_key = f"pregunta{numero}"
+            resposta_key = f"resposta{numero}"
+            pregunta = attrs.get(pregunta_key, getattr(self.instance, pregunta_key, ""))
+            respostas = attrs.get(resposta_key, getattr(self.instance, resposta_key, []))
+            if not isinstance(respostas, list) or any(not isinstance(r, str) or not r.strip() for r in respostas):
+                raise serializers.ValidationError({resposta_key: "As opcións deben ser textos non baleiros."})
+            respostas = [r.strip() for r in respostas]
+            if len(respostas) != len(set(respostas)):
+                raise serializers.ValidationError({resposta_key: "As opcións non poden estar repetidas."})
+            if respostas and not pregunta.strip():
+                raise serializers.ValidationError({pregunta_key: "Indica unha pregunta para estas opcións."})
+            if resposta_key in attrs:
+                attrs[resposta_key] = respostas
+        return attrs
+
     def get_slug(self, obj):
         import re
         nome_slug = re.sub(r'[^a-z0-9]+', '_', obj.nome_evento.lower())

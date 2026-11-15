@@ -144,7 +144,7 @@ export default function Imagen() {
               </Button>
               <Button
                 className="reserva-entrada-btn"
-                onClick={() => navigate("/crear-evento/fecha")}
+                onClick={() => navigate("/crear-evento/preguntas")}
               >
                 Continuar
               </Button>

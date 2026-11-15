@@ -6,8 +6,10 @@ import MainNavbar from "../componentes/NavBar";
 import LoginModalCrearEvento from "../componentes/InicioSesionCrearEventoCuadro";
 
 import API_BASE_URL from "../../utils/api";
+import PreguntasReserva, { faltanRespostas, respostasIniciais } from "./PreguntasReserva";
+import type { PreguntasEvento } from "./PreguntasReserva";
 
-interface Evento {
+interface Evento extends PreguntasEvento {
 	id: number;
 	imaxe_evento?: string | null;
 	nome_evento: string;
@@ -31,6 +33,7 @@ export default function ReservarEntradaSinPlano() {
 	const [errorCantidade, setErrorCantidade] = useState("");
 	const [cantidadeReservar, setCantidadeReservar] = useState<number>(0);
 	const [nomeXeral, setNomeXeral] = useState("");
+	const [respostas, setRespostas] = useState(respostasIniciais);
 	const [nomearTodas, setNomearTodas] = useState(false);
 	const [nomesAsistentes, setNomesAsistentes] = useState<string[]>([]);
 	const [gardando, setGardando] = useState(false);
@@ -124,6 +127,10 @@ export default function ReservarEntradaSinPlano() {
 		setErrorCantidade("");
 
 		if (!evento) return;
+		if (faltanRespostas(evento, respostas)) {
+			setError("Responde a todas as preguntas do organizador.");
+			return;
+		}
 
 		if (cantidadeReservar <= 0) {
 			setErrorCantidade("Debes seleccionar polo menos unha entrada");
@@ -160,6 +167,7 @@ export default function ReservarEntradaSinPlano() {
 					email: emailSuscripcion,
 					nomes: nomesParaGardar,
 					nome_xeral: nomeXeral,
+					...respostas,
 					...(suscribirseEventos && { email_suscripcion: emailSuscripcion }),
 				}),
 			});
@@ -406,6 +414,8 @@ export default function ReservarEntradaSinPlano() {
 								)}
 							</div>
 						)}
+
+						<PreguntasReserva evento={evento} respostas={respostas} onChange={setRespostas} />
 
 						{evento.prezo_evento != null && (
 							<p className="mt-3 mb-4">

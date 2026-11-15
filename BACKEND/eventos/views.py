@@ -22,12 +22,12 @@ from .models import Evento, ReservaButaca, SuscripcionNewsletter
 from .models import Evento, ReservaButaca, SuscripcionNewsletter, ZonaPrezo
 
 @api_view(["GET"])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def descargar_pdf_listado(request, evento_id):
     """
     Xera e devolve un PDF co listado de entradas/invitacións do evento.
     """
-    evento = get_object_or_404(Evento, id=evento_id)
+    evento = get_object_or_404(Evento, id=evento_id, organizador=request.user)
     reservas = ReservaButaca.objects.filter(evento=evento, estado=ReservaButaca.ESTADO_CONFIRMADO).order_by('zona', 'fila', 'butaca', 'id')
     buffer = xerar_pdf_listado(evento, reservas)
     response = HttpResponse(buffer, content_type='application/pdf')
@@ -407,6 +407,29 @@ def eliminar_evento_definitivo_view(request, pk):
     evento.delete()
     return Response(status=204)
     
+def _respostas_reserva(evento, data, is_event_organizer):
+    respostas = {}
+    for numero in (1, 2):
+        pregunta = getattr(evento, f"pregunta{numero}")
+        opcions = getattr(evento, f"resposta{numero}")
+        seleccion = data.get(f"resposta{numero}", [])
+        if not isinstance(seleccion, list) or any(not isinstance(r, str) for r in seleccion):
+            raise ValueError(f"Formato inválido para a resposta {numero}.")
+        if not pregunta and seleccion:
+            raise ValueError(f"Non hai pregunta {numero} para responder.")
+        if pregunta and not opcions:
+            if len(seleccion) > 1 or any(not r.strip() for r in seleccion):
+                raise ValueError(f"Introduce unha resposta válida para a pregunta {numero}.")
+            seleccion = [r.strip() for r in seleccion]
+        elif len(seleccion) != len(set(seleccion)) or any(r not in opcions for r in seleccion):
+            raise ValueError(f"Selecciona opcións válidas para a pregunta {numero}.")
+        if pregunta and not seleccion and not is_event_organizer:
+            raise ValueError(f"Responde á pregunta {numero}.")
+        respostas[f"pregunta{numero}"] = pregunta if seleccion else ""
+        respostas[f"resposta{numero}"] = seleccion
+    return respostas
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def reservar_entradas(request, evento_id):
@@ -479,6 +502,7 @@ def reservar_entradas(request, evento_id):
     pdf_buffers = []
     with transaction.atomic():
         reservas_creadas = []
+        respostas = None
         is_event_organizer = (
             hasattr(request, 'user')
             and request.user.is_authenticated
@@ -530,6 +554,12 @@ def reservar_entradas(request, evento_id):
                     )
             
             # Create new reservation (only when no existing non-canceled reservation found)
+            if respostas is None:
+                try:
+                    respostas = _respostas_reserva(evento, request.data, is_event_organizer)
+                except ValueError as exc:
+                    transaction.set_rollback(True)
+                    return Response({"error": str(exc)}, status=400)
             zona_qs = ZonaPrezo.objects.filter(evento=evento, nome__iexact=zona).first() if zona else None
             if zona_qs and zona_qs.prezo_venta is not None:
                 _prezo_pvp = zona_qs.prezo_venta
@@ -552,7 +582,8 @@ def reservar_entradas(request, evento_id):
                 prezo_pvp=_prezo_pvp,
                 email=email,
                 fecha_expiracion=fecha_expiracion if estado == ReservaButaca.ESTADO_TEMPORAL else None,
-                estado=estado
+                estado=estado,
+                **respostas,
             )
             if not reserva.codigo_validacion:
                 letras = ''.join(random.choices(string.ascii_uppercase, k=3))
@@ -852,6 +883,11 @@ def invitacions_sen_plano(request, evento_id):
     nome_xeral = (request.data.get("nome_xeral") or "").strip()
     email_suscripcion = (request.data.get("email_suscripcion") or "").strip()
     email = (request.data.get("email") or "").strip()
+    is_event_organizer = request.user.is_authenticated and request.user.id == evento.organizador_id
+    try:
+        respostas = _respostas_reserva(evento, request.data, is_event_organizer)
+    except ValueError as exc:
+        return Response({"error": str(exc)}, status=400)
 
     try:
         cantidade = int(cantidade)
@@ -917,6 +953,7 @@ def invitacions_sen_plano(request, evento_id):
                     estado=estado,
                     fecha_expiracion=fecha_expiracion,
                     email=email if email else (email_suscripcion if email_suscripcion else None),
+                    **respostas,
                 )
             )
         novas_objs = []
@@ -976,6 +1013,10 @@ def listado_invitacions(request, evento_id):
             "estado": r.estado,
             "data_creacion": r.data_creacion.isoformat() if r.data_creacion else None,
             "email": r.email,
+            "pregunta1": r.pregunta1,
+            "resposta1": r.resposta1,
+            "pregunta2": r.pregunta2,
+            "resposta2": r.resposta2,
             "codigo_validacion": r.codigo_validacion,
             "entrada_usada_validacion": r.entrada_usada_validacion,
         })

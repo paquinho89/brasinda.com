@@ -159,7 +159,7 @@
       
       <div class="ticket-icon">🎫</div>
       <h1>Envío de Entradas</h1>
-      <p>Aquí tes as túas entradas solicitadas. Os files PDF cos teus tickets están <strong>adjuntos neste correo</strong>.</p>
+      <p>Aquí tes as túas entradas solicitadas. As entradas están <strong>adxuntas neste correo</strong>.</p>
 
       {% for evento_info in eventos %}
       <div class="event-info">
@@ -174,12 +174,6 @@
         <div class="validation-code-value">{{ reserva.codigo_validacion }}</div>
       </div>
       
-      {% if reserva.qr_img %}
-      <div class="qr-section">
-        <img src="{{ reserva.qr_img }}" alt="QR ticket" class="qr-img" />
-        <div class="qr-text">Escanea este código QR na entrada do evento</div>
-      </div>
-      {% endif %}
 
       {% if reserva.nome_titular %}
       <div style="text-align: center; margin: 12px 0;">
@@ -201,11 +195,11 @@
       <div class="instruction">
         <strong>¿Que facer agora?</strong>
         <p style="margin: 8px 0; font-size: 18px;">
-          1. Descarga os PDFs dos tickets do correo
+          1. Descarga as entradas
           <br />
           2. Garda os ficheiros ou imprímeos cando chegues ao evento
           <br />
-          3. Preséntaos na entrada (non esquezas o código de validación)
+          3. Preséntaos na entrada
           <br />
           4. Se necesitas máis axuda, contacta connosco
         </p>

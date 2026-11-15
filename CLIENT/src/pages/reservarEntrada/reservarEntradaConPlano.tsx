@@ -11,9 +11,11 @@ import { FaCalendarAlt, FaArrowLeft, FaEnvelope, FaUser, FaExclamationTriangle }
 
 
 import SummaryBox from "./SummaryBox";
+import PreguntasReserva, { faltanRespostas, respostasIniciais } from "./PreguntasReserva";
+import type { PreguntasEvento } from "./PreguntasReserva";
 
 
-interface Evento {
+interface Evento extends PreguntasEvento {
   id: number;
   imaxe_evento?: string | null;
   nome_evento: string;
@@ -43,6 +45,7 @@ export default function ReservarEntrada() {
   // Inputs para email e nome
   const [email, setEmail] = useState("");
   const [nome, setNome] = useState("");
+  const [respostas, setRespostas] = useState(respostasIniciais);
   const [errorEmail, setErrorEmail] = useState("");
   const [errorNome, setErrorNome] = useState("");
 
@@ -294,6 +297,8 @@ export default function ReservarEntrada() {
               </div>
             </div>
 
+            <PreguntasReserva evento={evento} respostas={respostas} onChange={setRespostas} />
+
             {/* Cuadro resumen de entradas seleccionadas */}
             <div className="mt-3">
               <SummaryBox
@@ -372,6 +377,10 @@ export default function ReservarEntrada() {
                         setModalError("Debes seleccionar polo menos unha butaca");
                         return;
                       }
+                      if (faltanRespostas(evento, respostas)) {
+                        setModalError("Responde a todas as preguntas do organizador.");
+                        return;
+                      }
                       const payload = {
                         zona: entradasConNome[0]?.zona || "central",
                         entradas: entradasConNome,
@@ -379,6 +388,7 @@ export default function ReservarEntrada() {
                         nome_titular: nome,
                         duracion_reserva: 10,
                         confirmada: false,
+                        ...respostas,
                       };
                     // Novo fluxo: só vai a infoPagamento se tipo_gestion_entrada é "pagina" ou "a través da páxina"
                     const tipoGestion = (evento as any).tipo_gestion_entrada?.toLowerCase?.() || "";
@@ -399,7 +409,7 @@ export default function ReservarEntrada() {
                       // Navegar á zona da primeira butaca seleccionada
                       const zonaNavegar = entradasConNome[0]?.zona || "central";
                       navigate(`/info-pagamento/${evento.id}/${zonaNavegar}`, {
-                        state: { seats: entradasConNome, email, nome },
+                        state: { seats: entradasConNome, email, nome, ...respostas },
                       });
                     } else {
                       // Calquera outro caso (incluídos balde e cobro manual):
@@ -412,7 +422,8 @@ export default function ReservarEntrada() {
                           email: email,
                           nomes: entradasConNome.map(e => e.nome),
                           nome_xeral: nome,
-                          confirmada: true
+                          confirmada: true,
+                          ...respostas,
                         };
                         const resp = await fetch(`${API_BASE_URL}/crear-eventos/${evento.id}/invitacions-sen-plano/`, {
                           method: "PUT",

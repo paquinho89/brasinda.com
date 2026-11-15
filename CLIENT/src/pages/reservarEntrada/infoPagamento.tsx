@@ -116,6 +116,8 @@ const InfoPagamento_teu: React.FC<InfoPagamentoProps> = ({ amountTotal }) => {
           nome: pendingNome,
           duracion_reserva: 10,
           confirmada: true,
+          resposta1: pendingData?.resposta1 || [],
+          resposta2: pendingData?.resposta2 || [],
         }),
       }
     );
@@ -375,6 +377,8 @@ const InfoPagamento_teu: React.FC<InfoPagamentoProps> = ({ amountTotal }) => {
         email,
         eventoId,
         zona,
+        resposta1: navigationState.resposta1 || [],
+        resposta2: navigationState.resposta2 || [],
       };
 
       // Gardar antes de redirixir (necesario para Bizum/Multibanco que sempre redirixen)

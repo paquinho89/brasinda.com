@@ -6,12 +6,14 @@ import AuditorioSelectorOurense from "../planoAuditorios/auditorioBotonesPanelOr
 import ReservaSinPlano from "./componentes/reservaSinPlano";
 import MainNavbar from "../componentes/NavBar";
 import TablaPrezosZonas from "./TablaPrezosZonas";
-import { FaCalendarAlt, FaUsers, FaEuroSign, FaImage, FaRegFileAlt, FaExclamationTriangle, FaArrowLeft, FaTicketAlt, FaMapMarkerAlt, FaCreditCard, FaCoins } from "react-icons/fa";
+import { FaCalendarAlt, FaUsers, FaEuroSign, FaImage, FaRegFileAlt, FaExclamationTriangle, FaArrowLeft, FaTicketAlt, FaMapMarkerAlt, FaCreditCard, FaCoins, FaCashRegister, FaInfoCircle } from "react-icons/fa";
 import API_BASE_URL from "../../utils/api";
 import DatePicker, { registerLocale } from "react-datepicker";
 import { gl } from "date-fns/locale/gl";
 import "react-datepicker/dist/react-datepicker.css";
 import "../../estilos/datepicker-custom.css";
+import CamposPreguntas, { inicializarPreguntas, serializarPreguntas, validarPreguntas } from "../crearEvento/CamposPreguntas";
+import IconoPreguntas from "../componentes/IconoPreguntas";
 
 registerLocale("gl", gl);
 
@@ -44,6 +46,10 @@ interface Evento {
   xustificacion_cancelacion?: string | null;
   contrato_pdf_url?: string | null;
   procedemento_cobro_manual?: string | null;
+  pregunta1: string;
+  resposta1: string[];
+  pregunta2: string;
+  resposta2: string[];
 }
 
 export default function EventoDetalle() {
@@ -61,6 +67,8 @@ export default function EventoDetalle() {
   const [cancelConfirmText, setCancelConfirmText] = useState("");
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [entradasError, setEntradasError] = useState("");
+  const [preguntasError, setPreguntasError] = useState("");
+  const [preguntas, setPreguntas] = useState(() => inicializarPreguntas({}));
   const [errorModalMessage, setErrorModalMessage] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [form, setForm] = useState({
@@ -148,6 +156,8 @@ export default function EventoDetalle() {
     : null;
 
   const startEdit = () => {
+    setPreguntas(inicializarPreguntas(evento));
+    setPreguntasError("");
     setForm({
       nome_evento: evento.nome_evento || "",
       descripcion_evento: evento.descripcion_evento || "",
@@ -216,6 +226,10 @@ export default function EventoDetalle() {
 
   const saveEdit = async () => {
     try {
+      const erroPreguntas = validarPreguntas(preguntas);
+      setPreguntasError(erroPreguntas);
+      if (erroPreguntas) return;
+      const datosPreguntas = serializarPreguntas(preguntas);
       const token = localStorage.getItem('access_token');
       let resp: Response;
 
@@ -257,6 +271,10 @@ export default function EventoDetalle() {
         formData.append("descripcion_evento", form.descripcion_evento);
         formData.append("imaxe_evento", imageFile);
         formData.append("nota_lugar", form.nota_lugar || "");
+        for (const numero of [1, 2] as const) {
+          formData.append(`pregunta${numero}`, datosPreguntas[`pregunta${numero}`]);
+          formData.append(`resposta${numero}`, JSON.stringify(datosPreguntas[`resposta${numero}`]));
+        }
         if (editaEntradas) formData.append("entradas_venta", String(cantidade));
         if (pecheValor) formData.append("data_peche_taquilla", pecheValor);
 
@@ -272,6 +290,7 @@ export default function EventoDetalle() {
           descripcion_evento: form.descripcion_evento,
           nota_lugar: form.nota_lugar || "",
           procedemento_cobro_manual: form.procedemento_cobro_manual || "",
+          ...datosPreguntas,
         };
         if (editaEntradas) payload.entradas_venta = cantidade;
         if (pecheValor) payload.data_peche_taquilla = pecheValor;
@@ -745,7 +764,7 @@ export default function EventoDetalle() {
               <div>
                 {!isAuditorioOurenseOuVerin && (
                   <div className="mb-3">
-                    <label className="form-label">Número de entradas á venda</label>
+                    <label className="form-label fs-5"><FaTicketAlt aria-hidden="true" className="me-2" style={{ color: "#ff0093", fontSize: "1.2em" }} />Número de entradas á venda</label>
                     <input
                       type="number"
                       name="entradas_venta"
@@ -771,7 +790,7 @@ export default function EventoDetalle() {
                   </div>
                 )}
                 <div className="mb-3">
-                  <label className="form-label">Peche da taquilla</label>
+                  <label className="form-label fs-5"><FaCashRegister aria-hidden="true" className="me-2" style={{ color: "#ff0093", fontSize: "1.2em" }} />Peche da taquilla</label>
                   <div className="d-flex flex-wrap gap-2 align-items-center">
                     <DatePicker
                       selected={pecheData}
@@ -811,7 +830,7 @@ export default function EventoDetalle() {
                   )}
                 </div>
                 <div className="mb-3">
-                  <label className="form-label">Información sobre o lugar</label>
+                  <label className="form-label fs-5"><FaInfoCircle aria-hidden="true" className="me-2" style={{ color: "#ff0093", fontSize: "1.2em" }} />Información sobre o lugar</label>
                   <input
                     type="text"
                     name="nota_lugar"
@@ -835,11 +854,17 @@ export default function EventoDetalle() {
                   </div>
                 )}
                 <div className="mb-3">
-                  <label className="form-label">Descripción</label>
+                  <label className="form-label fs-5"><FaRegFileAlt aria-hidden="true" className="me-2" style={{ color: "#ff0093", fontSize: "1.2em" }} />Descripción</label>
                   <textarea name="descripcion_evento" value={form.descripcion_evento} onChange={handleChange} className="form-control" />
                 </div>
                 <div className="mb-3">
-                  <label className="form-label">Imaxe</label>
+                  <h5><IconoPreguntas />Preguntas para os asistentes</h5>
+                  <p className="text-muted">Os cambios só se aplican ás novas reservas; as respostas anteriores consérvanse.</p>
+                  <CamposPreguntas evento={preguntas} setEvento={setPreguntas} onRemoveQuestion={() => setPreguntasError("")} />
+                  {preguntasError && <div role="alert" className="alert alert-danger">{preguntasError}</div>}
+                </div>
+                <div className="mb-3">
+                  <label className="form-label fs-5"><FaImage aria-hidden="true" className="me-2" style={{ color: "#ff0093", fontSize: "1.2em" }} />Imaxe</label>
                   <div className="input-group">
                     <input
                       type="text"
