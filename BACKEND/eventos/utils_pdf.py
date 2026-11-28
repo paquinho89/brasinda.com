@@ -455,6 +455,18 @@ def _data_galego(valor):
     return f"{dias[data.weekday()].capitalize()}, {data.day:02d} de {meses[data.month - 1]} de {data.year} ás {data.strftime('%H:%M')} h"
 
 
+def _data_compra_galego(valor):
+    import datetime
+    from django.utils import timezone
+
+    if not isinstance(valor, datetime.datetime):
+        return "-"
+    if timezone.is_aware(valor):
+        valor = timezone.localtime(valor)
+    meses = ["Xan", "Feb", "Mar", "Abr", "Mai", "Xuñ", "Xul", "Ago", "Set", "Out", "Nov", "Dec"]
+    return f"{valor.day:02d} {meses[valor.month - 1]} {valor.year}, {valor.strftime('%H:%M')}"
+
+
 def xerar_pdf_listado(evento, reservas):
     """
     Xera un PDF cun listado de entradas/invitacións, mostrando o nome do evento, data e lugar no heading.
@@ -550,7 +562,7 @@ def xerar_pdf_listado(evento, reservas):
     def filtrar(valores):
         return [v for i, v in enumerate(valores) if i not in ocultas]
 
-    headers = filtrar(["Nº", "Zona", "Fila", "Butaca", "Nome", "Email", "Tipo", "Prezo", "Código"])
+    headers = filtrar(["Nº", "Zona", "Fila", "Butaca", "Nome", "Email", "Tipo", "Prezo", "Código", "Data de compra"])
     if hai_respostas:
         headers.append("Respostas")
     data = [[Paragraph(h, head) for h in headers]]
@@ -579,7 +591,8 @@ def xerar_pdf_listado(evento, reservas):
                 except Exception:
                     prezo = f"{prezo_val} €"
         codigo = getattr(r, "codigo_validacion", "") or "-"
-        row = [Paragraph(esc(v), cell) for v in filtrar([numero, zona, fila, butaca, nome, email, tipo, prezo, codigo])]
+        data_compra = _data_compra_galego(getattr(r, "data_creacion", None))
+        row = [Paragraph(esc(v), cell) for v in filtrar([numero, zona, fila, butaca, nome, email, tipo, prezo, codigo, data_compra])]
         if hai_respostas:
             respostas = []
             for pregunta, valores in ((r.pregunta1, r.resposta1), (r.pregunta2, r.resposta2)):
@@ -590,8 +603,8 @@ def xerar_pdf_listado(evento, reservas):
         data.append(row)
 
     total_width = width - left_margin - right_margin
-    # Nº, Zona, Fila, Butaca, Nome, Email, Tipo, Prezo, Código
-    proportions = filtrar([0.05, 0.08, 0.07, 0.10, 0.18, 0.21, 0.10, 0.08, 0.13])
+    # Nº, Zona, Fila, Butaca, Nome, Email, Tipo, Prezo, Código, Data de compra
+    proportions = filtrar([0.05, 0.08, 0.07, 0.10, 0.18, 0.21, 0.10, 0.08, 0.13, 0.20])
     if hai_respostas:
         proportions.append(0.30)
     suma = sum(proportions)
@@ -940,7 +953,21 @@ def xerar_pdf_entrada(reserva, evento, tipo_pdf="entrada"):
     procedemento_cobro_manual = getattr(reserva, "procedemento_cobro_manual", None)
     if procedemento_cobro_manual is None:
         procedemento_cobro_manual = getattr(evento, "procedimiento_cobro_manual", None)
-    if prezo_pvp is not None and prezo_pvp > 0:
+    if is_invitacion:
+        y -= 2
+        icon_coin = icon_path("coin.png")
+        icon_coin_size = 18
+        x_icon = 18
+        y_icon = y + 10
+        x_prezo = x_icon + icon_coin_size + 10
+        y_prezo = y_icon + (icon_coin_size // 2) - 6
+        if os.path.exists(icon_coin):
+            draw_icon_with_white_bg(p, icon_coin, x_icon, y_icon, icon_coin_size, icon_coin_size)
+        p.setFont("Helvetica-Bold", 12)
+        p.setFillColorRGB(0.15, 0.15, 0.15)
+        p.drawString(x_prezo, y_prezo, "0 €")
+        p.setFillColorRGB(0, 0, 0)
+    elif prezo_pvp is not None and prezo_pvp > 0:
         # Engadir só un pequeno espazo antes do prezo
         y -= 2  # Subir o prezo e o pago máis arriba
         # Calcular desglose se corresponde

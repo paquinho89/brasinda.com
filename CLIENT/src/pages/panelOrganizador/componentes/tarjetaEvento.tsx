@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router-dom";
 import { FaCalendarAlt, FaMapMarkerAlt, FaTicketAlt, FaEuroSign, FaCreditCard, FaFacebookF, FaWhatsapp, FaLink } from "react-icons/fa";
-import { FaXTwitter } from "react-icons/fa6";
 import API_BASE_URL from "../../../utils/api";
 
 interface EventoProps {
@@ -234,15 +233,7 @@ export default function TarjetaEvento({ evento, isPast = false }: EventoProps) {
               >
                 <FaFacebookF />
               </a>
-              <a
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`Consulta este evento: ${evento.nome_evento} - ${eventUrl}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Compartir en X"
-                style={{ color: '#000', fontSize: 20 }}
-              >
-                <FaXTwitter />
-              </a>
+              
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(eventUrl)}`}
                 target="_blank"

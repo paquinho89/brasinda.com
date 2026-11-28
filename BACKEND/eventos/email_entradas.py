@@ -1,5 +1,16 @@
 from django.utils.timezone import localtime
 
+
+def _nome_organizador_evento(evento):
+    organizador = getattr(evento, "organizador", None)
+    tipo_organizador = (getattr(organizador, "tipo_organizador", None) or "").lower()
+    if tipo_organizador == "particular":
+        nome = getattr(organizador, "nome_organizador", None)
+    else:
+        nome = getattr(organizador, "nome_empresa", None) or getattr(organizador, "nome_organizador", None)
+    return nome or getattr(organizador, "username", None) or "Organizador"
+
+
 def enviar_publicacion_evento_email(email, evento, url_panel, url_publico):
     """
     Envía un email ao organizador cando se publica un evento, usando a plantilla envio_publicacionEventos.html
@@ -119,6 +130,7 @@ def enviar_entrada_email_multi(email, pdf_buffers, evento, reservas):
     html_body = render_to_string(
         plantilla,
         {
+            'nome_organizador': _nome_organizador_evento(evento),
             'eventos': [{
                 'nome_evento': evento.nome_evento,
                 'data_evento': data_completa,
@@ -172,6 +184,7 @@ def enviar_entrada_email(email, pdf_buffer, evento, reserva):
     html_body = render_to_string(
         plantilla,
         {
+            'nome_organizador': _nome_organizador_evento(evento),
             'eventos': [{
                 'nome_evento': evento.nome_evento,
                 'data_evento': data_completa,
@@ -188,18 +201,15 @@ def enviar_entrada_email(email, pdf_buffer, evento, reserva):
     nome_pdf = f"entrada_{evento.id}_{reserva.id}.pdf"
     pdf_buffer.seek(0)
     pdf_b64 = base64.b64encode(pdf_buffer.getvalue()).decode("utf-8")
-    try:
-        resend.Emails.send({
-            "from": settings.DEFAULT_FROM_EMAIL,
-            #"to": ["paquinho89@gmail.com"],  # TODO: cambiar a [email] en produción
-            "to": [email],
-            "subject": subject,
-            "html": html_body,
-            "attachments": [{"filename": nome_pdf, "content": pdf_b64, "contentType": "application/pdf"}],
-        })
-        print(f"[EMAIL ENVIADO] para {email} evento {evento.nome_evento}")
-    except Exception as e:
-        print(f"[ERRO ENVIANDO EMAIL] para {email}: {e}")
+    resend.Emails.send({
+        "from": settings.DEFAULT_FROM_EMAIL,
+        #"to": ["paquinho89@gmail.com"],  # TODO: cambiar a [email] en produción
+        "to": [email],
+        "subject": subject,
+        "html": html_body,
+        "attachments": [{"filename": nome_pdf, "content": pdf_b64, "contentType": "application/pdf"}],
+    })
+    print(f"[EMAIL ENVIADO] para {email} evento {evento.nome_evento}")
 
 
 def enviar_entradas_recuperadas_email(email, reservas_por_evento_data, pdf_buffers_all):

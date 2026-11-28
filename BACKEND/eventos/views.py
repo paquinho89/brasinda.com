@@ -12,6 +12,7 @@ from io import BytesIO
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+import logging
 import stripe
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -20,6 +21,8 @@ from django.views.decorators.csrf import csrf_exempt
 from .email_entradas import enviar_entrada_email, enviar_entrada_email_multi, enviar_entradas_recuperadas_email
 from .models import Evento, ReservaButaca, SuscripcionNewsletter
 from .models import Evento, ReservaButaca, SuscripcionNewsletter, ZonaPrezo
+
+logger = logging.getLogger(__name__)
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
@@ -880,6 +883,7 @@ def invitacions_sen_plano(request, evento_id):
 
     cantidade = request.data.get("cantidade", 0)
     nomes = request.data.get("nomes", [])
+    emails = request.data.get("emails", [])
     nome_xeral = (request.data.get("nome_xeral") or "").strip()
     email_suscripcion = (request.data.get("email_suscripcion") or "").strip()
     email = (request.data.get("email") or "").strip()
@@ -899,6 +903,9 @@ def invitacions_sen_plano(request, evento_id):
 
     if not isinstance(nomes, list):
         return Response({"error": "Formato de nomes inválido"}, status=400)
+
+    if not isinstance(emails, list) or any(not isinstance(value, str) for value in emails):
+        return Response({"error": "Formato de emails inválido"}, status=400)
 
     if evento.taquilla_pechada and not (request.user and request.user.is_authenticated and request.user.id == evento.organizador_id):
         return Response({"error": "A taquilla deste evento está pechada"}, status=400)
@@ -932,12 +939,24 @@ def invitacions_sen_plano(request, evento_id):
         paga_en_pagina = evento.tipo_gestion_entrada in (Evento.TIPO_ENTRADA_PAGINA, 'a través da páxina')
         estado = ReservaButaca.ESTADO_TEMPORAL if paga_en_pagina and not is_event_organizer else ReservaButaca.ESTADO_CONFIRMADO
         fecha_expiracion = timezone.now() + timedelta(minutes=10) if estado == ReservaButaca.ESTADO_TEMPORAL else None
+        nome_organizador = (
+            getattr(evento.organizador, "nome_organizador", None)
+            or getattr(evento.organizador, "username", None)
+            or "Organizador"
+        )
 
         for idx in range(cantidade):
             nome_individual = ""
             if idx < len(nomes) and isinstance(nomes[idx], str):
                 nome_individual = nomes[idx].strip()
-            titular = nome_individual or nome_xeral or "Invitación"
+            email_individual = emails[idx].strip() if is_event_organizer and idx < len(emails) else ""
+            if is_event_organizer:
+                email_reserva = email_individual or evento.organizador.email or None
+            else:
+                email_reserva = email or email_suscripcion or None
+            titular = nome_individual or nome_xeral or (
+                nome_organizador if is_event_organizer else "Invitación"
+            )
             novas.append(
                 ReservaButaca(
                     evento=evento,
@@ -952,7 +971,7 @@ def invitacions_sen_plano(request, evento_id):
                     prezo_pvp=evento.prezo_venta if evento.prezo_venta is not None else evento.prezo_recibe_organizador,
                     estado=estado,
                     fecha_expiracion=fecha_expiracion,
-                    email=email if email else (email_suscripcion if email_suscripcion else None),
+                    email=email_reserva,
                     **respostas,
                 )
             )
@@ -968,7 +987,6 @@ def invitacions_sen_plano(request, evento_id):
                     reserva.codigo_validacion = f"{reserva.id}-{letras}"
                     reserva.save(update_fields=["codigo_validacion"])
 
-            # Xa non se envía email automático ao crear reservas aquí. O email cos PDFs só se enviará cando o frontend o solicite explicitamente ao endpoint correspondente.
         _actualizar_contadores_evento(evento)
         # Gardar suscripción á newsletter se se proporcionou email
         if email_suscripcion:
@@ -981,10 +999,29 @@ def invitacions_sen_plano(request, evento_id):
             )
             if not created:
                 suscripcion.engadir_zona(evento.localizacion)
+
+    emails_fallidos = []
+    if is_event_organizer:
+        for idx, reserva in enumerate(novas_objs):
+            email_destinatario = emails[idx].strip() if idx < len(emails) else ""
+            if not email_destinatario:
+                continue
+            try:
+                buffer = xerar_pdf_entrada(reserva, evento, tipo_pdf="invitacion")
+                enviar_entrada_email(email_destinatario, buffer, evento, reserva)
+            except Exception:
+                logger.exception(
+                    "Erro ao enviar a invitación da reserva %s a %s",
+                    reserva.id,
+                    email_destinatario,
+                )
+                emails_fallidos.append(email_destinatario)
+
     return Response({
         "success": True,
         "cantidade": cantidade,
-        "reservas": [{"id": reserva.id} for reserva in novas_objs]
+        "reservas": [{"id": reserva.id} for reserva in novas_objs],
+        "emails_fallidos": emails_fallidos,
     })
 
 

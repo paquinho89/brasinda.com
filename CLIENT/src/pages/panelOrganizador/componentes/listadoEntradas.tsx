@@ -49,6 +49,22 @@ const formatPrezo = (tipo: string, valor: string | null): string => {
   return `${Number.isInteger(n) ? n : n.toFixed(2)} €`;
 };
 
+const getTipoEntradaLabel = (tipoReserva: string): string =>
+  tipoReserva === "invitacion" ? "invitación" : "entrada";
+
+const formatDataCompra = (valor: string | null): string => {
+  if (!valor) return "-";
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return "-";
+  const meses = ["Xan", "Feb", "Mar", "Abr", "Mai", "Xuñ", "Xul", "Ago", "Set", "Out", "Nov", "Dec"];
+  const dia = new Intl.DateTimeFormat("gl-ES", { day: "2-digit" }).format(data);
+  const hora = new Intl.DateTimeFormat("gl-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(data);
+  return `${dia} ${meses[data.getMonth()]} ${data.getFullYear()}, ${hora}`;
+};
+
 export default function ListadoEntradas() {
   const { organizador } = useAuth();
   const { id } = useParams<{ id: string }>();
@@ -75,7 +91,6 @@ export default function ListadoEntradas() {
   const [currentInvitacion, setCurrentInvitacion] = useState<InvitacionData | null>(null);
   const [nomeTitularToSend, setNomeTitularToSend] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
-
   async function descargarListado() {
     if (!id) return;
     setPdfError(null);
@@ -546,9 +561,10 @@ export default function ListadoEntradas() {
                           <>
                             <th>Nome</th>
                             <th>Email</th>
-                            <th>Código Validación</th>
-                            <th>Prezo</th>
                             <th>Tipo de Reserva</th>
+                            <th>Prezo</th>
+                            <th>Código Validación</th>
+                            <th>Data de compra</th>
                             {haiRespostas && <th>Respostas da reserva</th>}
                             <th className="no-print" style={{ width: "180px" }}></th>
                           </>
@@ -559,9 +575,10 @@ export default function ListadoEntradas() {
                             <th>Butaca</th>
                             <th>Nome Titular</th>
                             <th>Email</th>
-                            <th>Código Validación</th>
-                            <th>Prezo</th>
                             <th>Tipo de Reserva</th>
+                            <th>Prezo</th>
+                            <th>Código Validación</th>
+                            <th>Data de compra</th>
                             {haiRespostas && <th>Respostas da reserva</th>}
                             <th className="no-print" style={{ width: "180px" }}></th>
                           </>
@@ -593,27 +610,28 @@ export default function ListadoEntradas() {
                                 </td>
                                 <td>
                                   {invitacion.tipo_reserva === "invitacion"
-                                    ? (organizador?.email || invitacion.email || "-")
+                                    ? (invitacion.email || organizador?.email || "-")
                                     : (invitacion.email || "-")}
                                 </td>
-                                <td>{invitacion.codigo_validacion || "-"}</td>
-                                <td>{formatPrezo(invitacion.tipo_reserva, invitacion.prezo_entrada)}</td>
                                 <td>{formatTipoReservaDisplay(invitacion.tipo_reserva)}</td>
+                                <td>{formatPrezo(invitacion.tipo_reserva, invitacion.prezo_entrada)}</td>
+                                <td>{invitacion.codigo_validacion || "-"}</td>
+                                <td>{formatDataCompra(invitacion.data_creacion)}</td>
                                 {haiRespostas && <RespostasEntrada invitacion={invitacion} />}
                                 <td className="no-print text-center">
-                                  {editingId !== invitacion.id && (
+                                  {editingId !== invitacion.id && invitacion.tipo_reserva !== "invitacion" && (
                                     <>
                                       <button
                                         style={{ background: "none", border: "none", color: "#000", cursor: "pointer", padding: "4px 8px" }}
                                         onClick={() => handleDownloadInvitacionPdf(invitacion.id)}
-                                        title="Descargar invitación en PDF"
+                                        title={`Descargar ${getTipoEntradaLabel(invitacion.tipo_reserva)} en PDF`}
                                       >
                                         <FaPrint color="#000" />
                                       </button>
                                       <button
                                         style={{ background: "none", border: "none", color: "#000", cursor: "pointer", padding: "4px 8px" }}
                                         onClick={() => handleEnviarInvitacionEmail(invitacion)}
-                                        title="Enviar invitación por email"
+                                        title={`Enviar ${getTipoEntradaLabel(invitacion.tipo_reserva)} por email`}
                                       >
                                         <FaEnvelope color="#000" />
                                       </button>
@@ -643,7 +661,7 @@ export default function ListadoEntradas() {
                                           <button
                                             style={{ background: "none", border: "none", color: "#000", cursor: "pointer", padding: "4px 8px" }}
                                             onClick={() => handleDownloadInvitacionPdf(invitacion.id)}
-                                            title="Descargar invitación en PDF"
+                                            title={`Descargar ${getTipoEntradaLabel(invitacion.tipo_reserva)} en PDF`}
                                           >
                                             <FaPrint color="#000" />
                                           </button>
@@ -657,7 +675,7 @@ export default function ListadoEntradas() {
                                           <button
                                             style={{ background: "none", border: "none", color: "#000", cursor: "pointer", padding: "4px 8px" }}
                                             onClick={() => handleEnviarInvitacionEmail(invitacion)}
-                                            title="Enviar invitación por email"
+                                            title={`Enviar ${getTipoEntradaLabel(invitacion.tipo_reserva)} por email`}
                                           >
                                             <FaEnvelope color="#000" />
                                           </button>
@@ -697,12 +715,13 @@ export default function ListadoEntradas() {
                                 </td>
                                 <td>
                                   {invitacion.tipo_reserva === "invitacion"
-                                    ? (organizador?.email || invitacion.email || "-")
+                                    ? (invitacion.email || organizador?.email || "-")
                                     : (invitacion.email || "-")}
                                 </td>
-                                <td>{invitacion.codigo_validacion || "-"}</td>
-                                <td>{formatPrezo(invitacion.tipo_reserva, invitacion.prezo_entrada)}</td>
                                 <td>{formatTipoReservaDisplay(invitacion.tipo_reserva)}</td>
+                                <td>{formatPrezo(invitacion.tipo_reserva, invitacion.prezo_entrada)}</td>
+                                <td>{invitacion.codigo_validacion || "-"}</td>
+                                <td>{formatDataCompra(invitacion.data_creacion)}</td>
                                 {haiRespostas && <RespostasEntrada invitacion={invitacion} />}
                                 <td className="no-print text-center">
                                   {invitacion.tipo_reserva === "invitacion" && (
@@ -729,7 +748,7 @@ export default function ListadoEntradas() {
                                           <button
                                             style={{ background: "none", border: "none", color: "#000", cursor: "pointer", padding: "4px 8px" }}
                                             onClick={() => handleDownloadInvitacionPdf(invitacion.id)}
-                                            title="Descargar invitación en PDF"
+                                            title={`Descargar ${getTipoEntradaLabel(invitacion.tipo_reserva)} en PDF`}
                                           >
                                             <FaPrint color="#000" />
                                           </button>
@@ -743,7 +762,7 @@ export default function ListadoEntradas() {
                                           <button
                                             style={{ background: "none", border: "none", color: "#000", cursor: "pointer", padding: "4px 8px" }}
                                             onClick={() => handleEnviarInvitacionEmail(invitacion)}
-                                            title="Enviar invitación por email"
+                                            title={`Enviar ${getTipoEntradaLabel(invitacion.tipo_reserva)} por email`}
                                           >
                                             <FaEnvelope color="#000" />
                                           </button>
@@ -765,7 +784,7 @@ export default function ListadoEntradas() {
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={(esSinPlano ? 7 : 10) + (haiRespostas ? 1 : 0)} className="text-center text-muted py-4">
+                          <td colSpan={(esSinPlano ? 8 : 11) + (haiRespostas ? 1 : 0)} className="text-center text-muted py-4">
                             Non hai invitacións reservadas
                           </td>
                         </tr>

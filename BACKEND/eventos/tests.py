@@ -1,8 +1,9 @@
 import json
 import tempfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -16,6 +17,7 @@ from PIL import Image
 
 from .models import Evento, ReservaButaca
 from .serializers import EventoSerializer
+from .utils_pdf import xerar_pdf_entrada
 
 
 class PreguntasReservaTests(TestCase):
@@ -158,6 +160,64 @@ class PreguntasReservaTests(TestCase):
         response = self.client.get(reverse("listado_invitacions", args=[self.evento.id]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["invitacions"][0]["resposta1"], ["XL", "S"])
+
+    def test_organizer_saves_individual_invitation_emails(self):
+        self.client.force_authenticate(self.organizador)
+        with patch("eventos.views.xerar_pdf_entrada", return_value=BytesIO()), patch(
+            "eventos.views.enviar_entrada_email"
+        ) as enviar_email:
+            response = self.client.put(
+                reverse("invitacions_sen_plano", args=[self.evento.id]),
+                {
+                    "cantidade": 2,
+                    "nomes": ["Ane", "Brais"],
+                    "emails": ["ane@example.com", "brais@example.com"],
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        reservas = list(ReservaButaca.objects.filter(evento=self.evento).order_by("id"))
+        self.assertEqual([reserva.nome_titular for reserva in reservas], ["Ane", "Brais"])
+        self.assertEqual([reserva.email for reserva in reservas], ["ane@example.com", "brais@example.com"])
+        self.assertEqual(
+            [chamada.args[0] for chamada in enviar_email.call_args_list],
+            ["ane@example.com", "brais@example.com"],
+        )
+        response = self.client.get(reverse("listado_invitacions", args=[self.evento.id]))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(
+            [invitacion["email"] for invitacion in response.data["invitacions"]],
+            ["ane@example.com", "brais@example.com"],
+        )
+
+    def test_organizer_invitation_without_email_uses_organizer_email(self):
+        self.client.force_authenticate(self.organizador)
+        with patch("eventos.views.enviar_entrada_email") as enviar_email:
+            response = self.client.put(
+                reverse("invitacions_sen_plano", args=[self.evento.id]),
+                {"cantidade": 1, "nomes": [""], "emails": [""]},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        reserva = ReservaButaca.objects.get(evento=self.evento)
+        nome_organizador = self.organizador.nome_organizador or self.organizador.username
+        self.assertEqual(reserva.nome_titular, nome_organizador)
+        self.assertEqual(reserva.email, self.organizador.email)
+        enviar_email.assert_not_called()
+
+    def test_failed_invitation_email_is_reported_without_discarding_reservation(self):
+        self.client.force_authenticate(self.organizador)
+        with patch("eventos.views.xerar_pdf_entrada", return_value=BytesIO()), patch(
+            "eventos.views.enviar_entrada_email", side_effect=RuntimeError("Email indispoñible")
+        ):
+            response = self.client.put(
+                reverse("invitacions_sen_plano", args=[self.evento.id]),
+                {"cantidade": 1, "nomes": ["Ane"], "emails": ["ane@example.com"]},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["emails_fallidos"], ["ane@example.com"])
+        self.assertTrue(ReservaButaca.objects.filter(evento=self.evento, email="ane@example.com").exists())
 
     def test_con_plano_stores_answers_and_keeps_them_on_confirmation(self):
         payload = {
@@ -302,3 +362,58 @@ class PdfListadoRespostasTests(TestCase):
         reader = PdfReader(BytesIO(response.content))
         self.assertNotIn("Respostas", reader.pages[0].extract_text())
         self.assertLess(float(reader.pages[0].mediabox.width), float(reader.pages[0].mediabox.height))
+
+    def test_pdf_includes_purchase_date_and_time(self):
+        reserva = ReservaButaca.objects.create(
+            evento=self.evento, zona="sen-plano", tipo_reserva=ReservaButaca.TIPO_RESERVA_VENTA,
+            estado=ReservaButaca.ESTADO_CONFIRMADO, nome_titular="Asistente",
+        )
+        reserva.data_creacion = timezone.make_aware(datetime(2026, 11, 28, 18, 30))
+        reserva.save(update_fields=["data_creacion"])
+
+        self.client.force_authenticate(self.organizador)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        reader = PdfReader(BytesIO(response.content))
+        text = "\n".join(page.extract_text() for page in reader.pages)
+
+        self.assertIn("Data de compra", " ".join(text.split()))
+        self.assertIn("28 Nov 2026, 18:30", text)
+
+
+class PdfEntradaInvitacionTests(TestCase):
+    def test_invitation_pdf_shows_zero_cost_without_fees_or_payment_details(self):
+        organizador = get_user_model().objects.create_user(
+            username="pdf-invite-org", email="pdf-invite-org@example.com", password="test"
+        )
+        evento = Evento.objects.create(
+            organizador=organizador,
+            tipo_evento="Concerto",
+            nome_evento="Evento",
+            descripcion_evento="Descrición",
+            data_evento=timezone.now() + timedelta(days=30),
+            localizacion="Teatro",
+            entradas_venta=10,
+            prezo_recibe_organizador=Decimal("10.00"),
+            prezo_venta=Decimal("12.50"),
+            gastos_xestion=Decimal("5.00"),
+            tipo_gestion_entrada=Evento.TIPO_ENTRADA_PAGINA,
+            procedimiento_cobro_manual="Non debe aparecer",
+        )
+        reserva = ReservaButaca.objects.create(
+            evento=evento,
+            zona="sen-plano",
+            tipo_reserva=ReservaButaca.TIPO_RESERVA_INVITACION,
+            estado=ReservaButaca.ESTADO_CONFIRMADO,
+            nome_titular="Invitada",
+            email="invitada@example.com",
+            codigo_validacion="INVITACION-1",
+        )
+
+        pdf = xerar_pdf_entrada(reserva, evento)
+        texto = "\n".join(paxina.extract_text() or "" for paxina in PdfReader(pdf).pages)
+
+        self.assertIn("0 €", texto)
+        self.assertNotIn("12.50", texto)
+        self.assertNotIn("xestión", texto.lower())
+        self.assertNotIn("Non debe aparecer", texto)
