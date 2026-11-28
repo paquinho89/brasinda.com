@@ -469,7 +469,7 @@ export default function EventoDetalle() {
                             </p>
                           ) : (
                             <p className="mb-2">
-                              <FaUsers className="me-1" style={{ color: '#ff0093', fontSize: '1.3em', verticalAlign: 'middle' }} />Total Entradas: <strong>{aforoTotal}</strong>
+                              <FaUsers className="me-1" style={{ color: '#ff0093', fontSize: '1.3em', verticalAlign: 'middle' }} /><strong>Total Entradas:</strong> {aforoTotal}
                             </p>
                           )}
                         </div>

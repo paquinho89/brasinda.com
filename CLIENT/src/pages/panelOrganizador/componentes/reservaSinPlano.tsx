@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { FaChartLine } from "react-icons/fa";
 
 interface ReservaSinPlanoProps {
   eventoId: number;
@@ -36,12 +37,14 @@ const claveData = (data: Date) =>
 
 const mesesAbreviados = ["Xan", "Feb", "Mar", "Abr", "Mai", "Xuñ", "Xul", "Ago", "Set", "Out", "Nov", "Dec"];
 const coresMes = ["#ff0093", "#8e24aa", "#d81b60", "#6a1b9a", "#c2185b", "#7b1fa2", "#ad1457", "#9c27b0", "#e91e63", "#5e35b1", "#f50057", "#4a148c"];
+const formatoDataTooltip = new Intl.DateTimeFormat("gl-ES", { day: "numeric", month: "short" });
 
 export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
   const [evento, setEvento] = useState<EventoGrafico | null>(null);
   const [reservas, setReservas] = useState<ReservaGrafico[]>([]);
   const [cargando, setCargando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [puntoHover, setPuntoHover] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelado = false;
@@ -162,7 +165,11 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
       };
     });
 
-    return { width, height, left, right, top, bottom, plotWidth, plotHeight, x, y, ticksY, segmentos };
+    const coresPorDia = vendasDiarias.map((_, index) =>
+      segmentos.find((segmento) => index >= segmento.inicio && index <= segmento.fin)?.cor || coresMes[0]
+    );
+
+    return { width, height, left, right, top, bottom, plotWidth, plotHeight, x, y, ticksY, segmentos, coresPorDia };
   }, [vendasDiarias]);
 
   if (cargando) return <p className="text-muted mb-3">Cargando gráfica de vendas...</p>;
@@ -171,15 +178,45 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
     return <p className="text-muted mb-3">Non hai datos dispoñibles para a gráfica de vendas.</p>;
   }
 
+  const vendaHover = puntoHover === null ? null : vendasDiarias[puntoHover];
+  const anchoTooltip = 176;
+  const altoTooltip = 44;
+  const tooltipX = vendaHover && puntoHover !== null
+    ? Math.min(
+      Math.max(grafico.x(puntoHover) - anchoTooltip / 2, grafico.left),
+      grafico.width - grafico.right - anchoTooltip
+    )
+    : 0;
+  const posicionYHover = vendaHover ? grafico.y(vendaHover.cantidade) : 0;
+  const tooltipY = vendaHover
+    ? posicionYHover - altoTooltip - 10 >= grafico.top
+      ? posicionYHover - altoTooltip - 10
+      : posicionYHover + 10
+    : 0;
+
   return (
     <div className="mb-3">
-      <h6 className="mb-1 text-center"><strong>Entradas vendidas por día</strong></h6>
+      <h6 className="mb-1">
+        <FaChartLine
+          aria-hidden="true"
+          className="me-1"
+          style={{ color: "#ff0093", fontSize: "1.2em", verticalAlign: "middle" }}
+        />
+        <strong>Entradas vendidas por día</strong>
+      </h6>
       <div style={{ width: "calc(100% + 32px)", marginLeft: "-16px", overflowX: "auto" }}>
         <svg
           viewBox={`0 0 ${grafico.width} ${grafico.height}`}
+          preserveAspectRatio="none"
           role="img"
           aria-label="Gráfica diaria de entradas vendidas"
-          style={{ display: "block", width: `${grafico.width}px`, height: `${grafico.height}px`, maxWidth: "none" }}
+          style={{
+            display: "block",
+            width: "100%",
+            minWidth: `${grafico.width}px`,
+            height: `${grafico.height}px`,
+            maxWidth: "none",
+          }}
         >
         {grafico.ticksY.map((tick) => {
           const posicionY = grafico.y(tick);
@@ -217,17 +254,31 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
             strokeLinejoin="round"
           />
         ))}
-        {grafico.segmentos.map((segmento) =>
-          segmento.inicio === segmento.fin ? (
+        {vendasDiarias.map((venda, index) => (
+          <g key={`punto-${claveData(venda.data)}`}>
             <circle
-              key={`punto-${segmento.ano}-${segmento.mes}`}
-              cx={grafico.x(segmento.inicio)}
-              cy={grafico.y(vendasDiarias[segmento.inicio].cantidade)}
-              r="3"
-              fill={segmento.cor}
+              cx={grafico.x(index)}
+              cy={grafico.y(venda.cantidade)}
+              r="2.5"
+              fill={grafico.coresPorDia[index]}
+              pointerEvents="none"
             />
-          ) : null
-        )}
+            <circle
+              cx={grafico.x(index)}
+              cy={grafico.y(venda.cantidade)}
+              r="7"
+              fill="transparent"
+              style={{ cursor: "pointer" }}
+              tabIndex={0}
+              role="button"
+              aria-label={`${formatoDataTooltip.format(venda.data)}: ${venda.cantidade} ${venda.cantidade === 1 ? "entrada vendida" : "entradas vendidas"}`}
+              onMouseEnter={() => setPuntoHover(index)}
+              onMouseLeave={() => setPuntoHover(null)}
+              onFocus={() => setPuntoHover(index)}
+              onBlur={() => setPuntoHover(null)}
+            />
+          </g>
+        ))}
         {vendasDiarias.map((venda, index) => (
             <text
               key={`dia-${claveData(venda.data)}`}
@@ -257,6 +308,26 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
             </text>
           );
         })}
+        {vendaHover && puntoHover !== null && (
+          <g pointerEvents="none">
+            <rect
+              x={tooltipX}
+              y={tooltipY}
+              width={anchoTooltip}
+              height={altoTooltip}
+              rx="7"
+              fill="#fff"
+              stroke={grafico.coresPorDia[puntoHover]}
+              strokeWidth="1.5"
+            />
+            <text x={tooltipX + 10} y={tooltipY + 17} fontSize="11" fill="#7a6a73">
+              {formatoDataTooltip.format(vendaHover.data)}
+            </text>
+            <text x={tooltipX + 10} y={tooltipY + 34} fontSize="12" fontWeight="600" fill="#343a40">
+              {vendaHover.cantidade} {vendaHover.cantidade === 1 ? "entrada vendida" : "entradas vendidas"}
+            </text>
+          </g>
+        )}
         </svg>
       </div>
     </div>
