@@ -187,7 +187,7 @@ def enviar_recordatorio_compra(modeladmin, request, queryset):
 			resend.Emails.send({
 				"from": django_settings.DEFAULT_FROM_EMAIL,
 				"to": [email],
-				"subject": f"⏳ Completa a túa compra para '{evento.nome_evento}'",
+				"subject": f"🏃 Información Importante '{evento.nome_evento}'",
 				"html": html_body,
 			})
 			for r in reservas_grupo:
