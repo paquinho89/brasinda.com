@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Completa a túa compra - brasinda.com</title>
+    <title>Info Importante - brasinda.com</title>
     <style>
       body {
         background: #f7f7fa;
@@ -100,27 +100,14 @@
       <img src="branding/logo.png" alt="brasinda.com" class="logo" />
 
       <div class="ticket-icon">🎟️</div>
-      <h1><a href="{{ url_compra }}" style="color: #ff0093; text-decoration: none;">A túa entrada está a agardar!</a></h1>
-      <p>
-        Boas! Detectamos que comezaches a reserva {% if num_entradas > 1 %}das túas prazas{% else %}da túa praza{% endif %} pero non completaches a compra.
-      </p>
-
+      <h1><a href="{{ url_compra }}" style="color: #ff0093; text-decoration: none;">Chegou do día</a></h1>
       <div class="event-info">
-        <h3>{{ nome_evento }}</h3>
-        <p><strong>Data:</strong> {{ data_evento }}</p>
-        <p><strong>Lugar:</strong> {{ lugar_evento }}</p>
-        {% if entradas %}
-        <p><strong>{% if num_entradas == 1 %}1 entrada{% else %}{{ num_entradas }} entradas{% endif %}:</strong></p>
-        {% for entrada in entradas %}
-        <p>🎫 {% if entrada.fila and entrada.butaca %}Fila {{ entrada.fila }} · Butaca {{ entrada.butaca }} (zona {{ entrada.zona }}){% else %}Entrada xeral{% endif %}{% if entrada.prezo %} — {{ entrada.prezo }} €{% endif %}</p>
-        {% endfor %}
-        {% endif %}
-        {% if prezo_total %}<p><strong>Total a pagar:</strong> {{ prezo_total }} €</p>{% endif %}
+        <h3>Horarios e lugar</h3>
+        <p><strong>Día:</strong> Domingo 6 de Decembro do 2026 h</p>
+        <p><strong>Recollida de inscricións:</strong> a partir das 9:00 h</p>
+        <p><strong>Saída:</strong> ás 10:00 h</p>
+        <p><strong>Onde:</strong> Concello de Oímbra</p>
       </div>
-
-      <p>Non deixes escapar a túa praza! Preme no botón para completar a compra:</p>
-
-      <a href="{{ url_compra }}" class="cta-button">Completar a compra</a>
 
       <div class="footer">
         &copy; 2026 brasinda.com<br />
