@@ -3,7 +3,7 @@ import tempfile
 from datetime import datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -18,6 +18,53 @@ from PIL import Image
 from .models import Evento, ReservaButaca
 from .serializers import EventoSerializer
 from .utils_pdf import xerar_pdf_entrada
+
+
+class RecordatorioCompraTests(TestCase):
+    def setUp(self):
+        organizador = get_user_model().objects.create_user(
+            username="recordatorio-org", email="recordatorio-org@example.com", password="test"
+        )
+        self.evento = Evento.objects.create(
+            organizador=organizador,
+            tipo_evento="Concerto",
+            nome_evento="Evento",
+            descripcion_evento="Descrición",
+            data_evento=timezone.now() + timedelta(days=30),
+            entradas_venta=10,
+        )
+
+    def test_sends_reminder_to_temporary_and_confirmed_reservations(self):
+        temporal = ReservaButaca.objects.create(
+            evento=self.evento, zona="temporal", estado=ReservaButaca.ESTADO_TEMPORAL,
+            email="buyer@example.com", lugar_entrada="Porta principal",
+        )
+        confirmada = ReservaButaca.objects.create(
+            evento=self.evento, zona="confirmada", estado=ReservaButaca.ESTADO_CONFIRMADO,
+            email="buyer@example.com", lugar_entrada="Porta principal",
+        )
+        cancelada = ReservaButaca.objects.create(
+            evento=self.evento, zona="cancelada", estado=ReservaButaca.ESTADO_CANCELADO,
+            email="cancelled@example.com",
+        )
+        modeladmin = Mock()
+
+        from .admin import enviar_recordatorio_compra
+
+        with patch("eventos.admin.resend.Emails.send") as send_email, patch(
+            "eventos.admin.render_to_string", return_value="<html></html>"
+        ):
+            enviar_recordatorio_compra(
+                modeladmin, Mock(), ReservaButaca.objects.filter(evento=self.evento)
+            )
+
+        send_email.assert_called_once()
+        temporal.refresh_from_db()
+        confirmada.refresh_from_db()
+        cancelada.refresh_from_db()
+        self.assertTrue(temporal.recordatorio_compra_enviado)
+        self.assertTrue(confirmada.recordatorio_compra_enviado)
+        self.assertFalse(cancelada.recordatorio_compra_enviado)
 
 
 class PreguntasReservaTests(TestCase):

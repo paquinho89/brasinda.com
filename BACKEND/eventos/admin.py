@@ -109,7 +109,7 @@ class ZonaPrezoAdmin(admin.ModelAdmin):
     list_display = ("id", "nome", "prezo_recibe_organizador", "prezo_venta", "evento")
 
 def enviar_recordatorio_compra(modeladmin, request, queryset):
-	"""Envía un email recordatorio ás reservas temporais para que completen a compra.
+	"""Envía un email recordatorio ás reservas temporais e confirmadas.
 
 	Agrupa as reservas por email, evento, data de creación (truncada ao minuto)
 	e lugar de entrada: só as reservas que comparten os catro datos se consideran
@@ -117,12 +117,14 @@ def enviar_recordatorio_compra(modeladmin, request, queryset):
 	os IDs (?reserva=1,2,3), de xeito que o importe a pagar sexa a suma de
 	todas as entradas dese grupo.
 	"""
-	reservas = queryset.filter(estado=ReservaButaca.ESTADO_TEMPORAL).select_related('evento')
+	reservas = queryset.filter(
+		estado__in=(ReservaButaca.ESTADO_TEMPORAL, ReservaButaca.ESTADO_CONFIRMADO)
+	).select_related('evento')
 	excluidas = queryset.count() - reservas.count()
 	if excluidas:
 		modeladmin.message_user(
 			request,
-			f"{excluidas} reserva(s) omitidas por non estar en estado Temporal.",
+			f"{excluidas} reserva(s) omitidas por estar canceladas.",
 			level='warning',
 		)
 
