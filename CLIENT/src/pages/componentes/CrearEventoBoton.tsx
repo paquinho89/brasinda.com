@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import LoginModalCrearEvento from "./InicioSesionCrearEventoCuadro";
 import "../../estilos/Botones.css";
+import { useAuth } from "../AuthContext";
 
 function CrearEventoBoton() {
-  const loggedIn = localStorage.getItem("organizador")
+  const { organizador: loggedIn } = useAuth();
   const navigate = useNavigate();
   const [showModal, setShowModal] = useState(false);
 

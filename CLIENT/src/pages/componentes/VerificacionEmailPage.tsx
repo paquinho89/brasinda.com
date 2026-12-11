@@ -10,17 +10,18 @@ export default function VerificacionEmailPage() {
   const next = searchParams.get("next") || "/panel-organizador";
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [code, setCode] = useState<[string, string, string]>(["", "", ""]);
+  const [code, setCode] = useState<string[]>(Array(6).fill(""));
   const [estado, setEstado] = useState<"idle" | "submitting" | "ok" | "erro">("idle");
   const [mensaxe, setMensaxe] = useState("");
 
   const [resendEstado, setResendEstado] = useState<"idle" | "sending" | "sent" | "erro">("idle");
   const autoSubmitTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firstDigitRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     const codeString = code.join("");
-    if (/^[0-9]{3}$/.test(codeString)) {
+    if (/^[0-9]{6}$/.test(codeString)) {
       if (autoSubmitTimeout.current) {
         clearTimeout(autoSubmitTimeout.current);
       }
@@ -36,56 +37,66 @@ export default function VerificacionEmailPage() {
   }, [code]);
 
   const handleVerify = async () => {
+    if (submittingRef.current || estado === "ok" || resendEstado === "sending") return;
+    if (autoSubmitTimeout.current) {
+      clearTimeout(autoSubmitTimeout.current);
+    }
     const codeString = code.join("");
     setMensaxe("");
     if (!email || !token) {
       setEstado("erro");
       setMensaxe("Faltan o email ou o token de verificación.");
-      setCode(["", "", ""]);
+      setCode(Array(6).fill(""));
       firstDigitRef.current?.focus();
       return;
     }
-    if (!/^[0-9]{3}$/.test(codeString)) {
+    if (!/^[0-9]{6}$/.test(codeString)) {
       setEstado("erro");
-      setMensaxe("Introduce un código de 3 cifras recibido no teu email.");
-      setCode(["", "", ""]);
+      setMensaxe("Introduce o código de 6 cifras recibido no teu email.");
+      setCode(Array(6).fill(""));
       firstDigitRef.current?.focus();
       return;
     }
 
+    submittingRef.current = true;
+    setEstado("submitting");
     try {
       const resp = await fetch(`${API_BASE_URL}/organizador/login/verify/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, code: codeString, token }),
+        body: JSON.stringify({ email, code: codeString, token, remember: sessionStorage.getItem("remember_login") === "true" }),
       });
       const data = await resp.json();
 
       if (resp.ok && data.access_token) {
-        login(data.organizador, data.access_token, data.refresh_token);
-        if (data.refresh_token) {
-          localStorage.setItem("refresh_token", data.refresh_token);
-        }
+        login(data);
+        sessionStorage.removeItem("remember_login");
         setEstado("ok");
         setMensaxe("Acceso correcto. Redirixindo...");
         setTimeout(() => navigate(next), 1200);
       } else {
         setEstado("erro");
         setMensaxe(data.error || "Código incorrecto.");
-        setCode(["", "", ""]);
+        setCode(Array(6).fill(""));
         firstDigitRef.current?.focus();
       }
     } catch {
       setEstado("erro");
       setMensaxe("Erro de conexión ao servidor.");
-      setCode(["", "", ""]);
+      setCode(Array(6).fill(""));
       firstDigitRef.current?.focus();
+    } finally {
+      submittingRef.current = false;
     }
   };
 
   const handleResendCode = async () => {
+    if (submittingRef.current || estado === "ok" || resendEstado === "sending") return;
+    if (autoSubmitTimeout.current) {
+      clearTimeout(autoSubmitTimeout.current);
+    }
     if (!email) {
       setEstado("erro");
       setMensaxe("Non hai email dispoñible para reenviar o código.");
@@ -104,16 +115,20 @@ export default function VerificacionEmailPage() {
       const data = await resp.json();
       if (resp.ok) {
         setResendEstado("sent");
+        setEstado("idle");
+        setCode(Array(6).fill(""));
         setMensaxe("Código reenviado. Revisa o teu email.");
         if (data.token) {
           setToken(data.token);
         }
       } else {
         setResendEstado("erro");
+        setEstado("erro");
         setMensaxe(data.error || "Non se puido reenviar o código.");
       }
     } catch {
       setResendEstado("erro");
+      setEstado("erro");
       setMensaxe("Erro de conexión ao servidor ao reenviar o código.");
     }
   };
@@ -123,28 +138,31 @@ export default function VerificacionEmailPage() {
       <div className="card shadow-sm p-4">
         <h2 className="mb-3">Verificación por email</h2>
         <p className="text-muted mb-4">
-          Introduce o código de 3 cifras que enviamos ao email <strong>{email}</strong>.
+          Introduce o código de 6 cifras que enviamos ao email <strong>{email}</strong>.
         </p>
 
         {estado === "erro" && <div className="alert alert-danger">{mensaxe}</div>}
         {estado === "ok" && <div className="alert alert-success">{mensaxe}</div>}
+        {estado === "idle" && resendEstado === "sent" && <div className="alert alert-success">{mensaxe}</div>}
 
         <div className="mb-4">
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 8 }}>
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 4, marginTop: 8 }}>
             {code.map((digit, index) => (
-              <span key={index} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span key={index} style={{ display: "flex", alignItems: "center" }}>
                 <input
                   ref={index === 0 ? firstDigitRef : null}
                   type="text"
                   inputMode="numeric"
+                  aria-label={`Cifra ${index + 1} do código`}
+                  disabled={estado === "submitting" || estado === "ok" || resendEstado === "sending"}
                   pattern="[0-9]*"
                   className="form-control border-secondary text-center"
                   value={digit}
                   maxLength={1}
                   style={{
-                    width: 86,
-                    height: 86,
-                    fontSize: 30,
+                    width: 42,
+                    height: 56,
+                    fontSize: 24,
                     fontWeight: 700,
                     letterSpacing: 4,
                     borderRadius: 20,
@@ -154,10 +172,10 @@ export default function VerificacionEmailPage() {
                   }}
                   onChange={(e) => {
                     const value = e.target.value.replace(/[^0-9]/g, "");
-                    const nextCode = [...code] as [string, string, string];
+                    const nextCode = [...code];
                     nextCode[index] = value.slice(-1);
                     setCode(nextCode);
-                    if (value && index < 2) {
+                    if (value && index < code.length - 1) {
                       const nextInput = document.getElementById(`code-digit-${index + 1}`);
                       nextInput?.focus();
                     }
@@ -170,9 +188,6 @@ export default function VerificacionEmailPage() {
                   }}
                   id={`code-digit-${index}`}
                 />
-                {index < code.length - 1 && (
-                  <span style={{ fontSize: 24, color: "#6c757d", fontWeight: 600 }}>-</span>
-                )}
               </span>
             ))}
           </div>
@@ -182,7 +197,7 @@ export default function VerificacionEmailPage() {
           className="btn btn-primary w-100 mb-3 reserva-entrada-btn"
           type="button"
           onClick={handleVerify}
-          disabled={estado === "submitting"}
+          disabled={estado === "submitting" || estado === "ok" || resendEstado === "sending"}
           style={{ padding: "14px 0", fontSize: 16, borderRadius: 14 }}
         >
           {estado === "submitting" ? "Verificando..." : "Entrar"}
@@ -196,7 +211,7 @@ export default function VerificacionEmailPage() {
             type="button"
             className="btn btn-link p-0 mt-2"
             onClick={handleResendCode}
-            disabled={resendEstado === "sending"}
+            disabled={resendEstado === "sending" || estado === "submitting" || estado === "ok"}
             style={{ fontSize: 14 }}
           >
             {resendEstado === "sending" ? "Reenviando..." : "Volver a enviar o código"}

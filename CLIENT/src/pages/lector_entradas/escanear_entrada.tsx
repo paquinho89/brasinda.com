@@ -6,8 +6,9 @@ import { Html5QrcodeScanner } from 'html5-qrcode';
 
 import MainNavbar from '../componentes/NavBar';
 import '../../estilos/Botones.css';
+import API_BASE_URL from '../../utils/api';
 
-const API_URL = `${import.meta.env.VITE_API_BASE_URL}/eventos/validar-entrada/`;
+const API_URL = `${API_BASE_URL}/eventos/validar-entrada/`;
 
 const EscanearEntrada: React.FC = () => {
   const [resultado, setResultado] = useState<string | null>(null);

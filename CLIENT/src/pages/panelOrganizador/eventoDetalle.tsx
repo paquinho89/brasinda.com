@@ -1,3 +1,4 @@
+import { getAccessToken } from "../../utils/authSession";
 import React, { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "react-bootstrap";
@@ -93,7 +94,7 @@ export default function EventoDetalle() {
       setLoading(true);
     }
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       const resp = await fetch(`${API_BASE_URL}/crear-eventos/${id}/`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -230,7 +231,7 @@ export default function EventoDetalle() {
       setPreguntasError(erroPreguntas);
       if (erroPreguntas) return;
       const datosPreguntas = serializarPreguntas(preguntas);
-      const token = localStorage.getItem('access_token');
+      const token = getAccessToken();
       let resp: Response;
 
       const cantidade = Number.parseInt(form.entradas_venta, 10);
@@ -341,7 +342,7 @@ export default function EventoDetalle() {
     }
 
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       const resp = await fetch(`${API_BASE_URL}/crear-eventos/${id}/`, {
         method: "DELETE",
         headers: {

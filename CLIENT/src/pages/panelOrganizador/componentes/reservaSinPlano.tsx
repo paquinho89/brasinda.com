@@ -1,3 +1,4 @@
+import { getAccessToken } from "../../../utils/authSession";
 import { useEffect, useMemo, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
 
@@ -53,7 +54,7 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
       setCargando(true);
       setErro(null);
       try {
-        const token = localStorage.getItem("access_token");
+        const token = getAccessToken();
         const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
         const [respostaEvento, respostaReservas] = await Promise.all([
           fetch(`${API_BASE_URL}/crear-eventos/${eventoId}/`, { headers }),
@@ -355,7 +356,7 @@ export default function ReservaSinPlano({
     const cargarInvitacions = async () => {
       setCargando(true);
       try {
-        const token = localStorage.getItem("access_token");
+        const token = getAccessToken();
         const resp = await fetch(`${API_BASE_URL}/crear-eventos/${eventoId}/invitacions-sen-plano/`, {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -471,7 +472,7 @@ export default function ReservaSinPlano({
 
     setGardando(true);
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       const nomesParaGardar = nomearTodas
         ? nomesInvitacions.slice(0, cantidadeReservar)
         : [];

@@ -1,3 +1,4 @@
+import { getAccessToken } from "../../../utils/authSession";
 // Engadir función para descargar PDF dunha invitación
 import API_BASE_URL from "../../../utils/api";
 function handleDownloadInvitacionPdf(invitacionId: number) {
@@ -95,7 +96,7 @@ export default function ListadoEntradas() {
     if (!id) return;
     setPdfError(null);
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       const response = await fetch(`${API_BASE_URL}/crear-eventos/${id}/descargar-listado-pdf/`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -215,7 +216,7 @@ export default function ListadoEntradas() {
     setError(null);
     
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       
       // Obter datos do evento para o nome
       const respEvento = await fetch(`${API_BASE_URL}/crear-eventos/${id}/`, {
@@ -254,7 +255,7 @@ export default function ListadoEntradas() {
 
   const handleEliminarInvitacion = async (invitacionId: number) => {
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       const resp = await fetch(
         `${API_BASE_URL}/crear-eventos/${id}/invitacions/${invitacionId}/`,
         {
@@ -295,7 +296,7 @@ export default function ListadoEntradas() {
     editingNomeRef.current = "";
 
     try {
-      const token = localStorage.getItem("access_token");
+      const token = getAccessToken();
       const resp = await fetch(
         `${API_BASE_URL}/crear-eventos/${id}/invitacions/${currentEditingId}/`,
         {

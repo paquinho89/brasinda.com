@@ -6,6 +6,7 @@ import { Button, Form, Container, Card, Row, Col } from "react-bootstrap";
 import type { OutletContext } from "./0ElementoPadre";
 import { FaArrowLeft, FaBriefcase, FaIdCard, FaPhone, FaMapMarkerAlt, FaTag, FaUser } from "react-icons/fa";
 import API_BASE_URL from "../../utils/api";
+import { calcularPrezo } from "../../utils/prezos";
 import "react-datepicker/dist/react-datepicker.css";
 import "../../estilos/datepicker-custom.css";
 
@@ -53,7 +54,7 @@ const CondicionesLegales: React.FC = () => {
     ? `${formatEuro(ivaAmountNum)} (${Math.round(ivaRate * 100)}%)`
     : "[por cubrir]";
   const gastosBaseNum = !Number.isNaN(prezoBaseNum)
-    ? prezoBaseNum * 0.05
+    ? calcularPrezo(prezoBaseNum, ivaRate, !!evento.asumeFees).gastosBase
     : NaN;
   const gastosIveNum = !Number.isNaN(gastosBaseNum)
     ? gastosBaseNum * 0.21

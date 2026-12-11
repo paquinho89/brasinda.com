@@ -1,3 +1,4 @@
+import { getAccessToken } from "../../../utils/authSession";
 import React, { useState, useEffect } from "react";
 import { Modal } from "react-bootstrap";
 import "../../../estilos/BotonesAuditorios.css";
@@ -119,7 +120,7 @@ const AuditorioSelectorOurense: React.FC<Props> = ({
   const [estadoInicialArea, setEstadoInicialArea] = useState<boolean>(true);
 
   const { token } = useAuth();
-  const authToken = token ?? localStorage.getItem("access_token");
+  const authToken = token ?? getAccessToken();
 
   useEffect(() => {
     if (eventoId == null) return;
@@ -524,7 +525,7 @@ const AuditorioSelectorOurense: React.FC<Props> = ({
       return;
     }
     if (!eventoId) return;
-    const token = localStorage.getItem("access_token");
+    const token = getAccessToken();
     setIsSaving(true);
     try {
       const resp = await fetch(`${API_BASE_URL}/crear-eventos/${eventoId}/reservar/`, {

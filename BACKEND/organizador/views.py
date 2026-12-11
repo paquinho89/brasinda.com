@@ -1,4 +1,4 @@
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -6,42 +6,49 @@ from .serializers import OrganizadorSerializer
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.tokens import default_token_generator
-from django.core.signing import dumps, loads, BadSignature, SignatureExpired
+from django.contrib.auth import get_user
+from django.views.decorators.csrf import csrf_protect
 from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
+from datetime import timedelta
+import hashlib
+import logging
+import secrets
 import resend
 import os
 import re
 import ipaddress
-import random
 from urllib.parse import urlparse
-from .models import Organizador
+from .models import CodigoAcceso, Organizador
+from .sessions import session_payload, start_session
 from django.db.models import Q
-from rest_framework_simplejwt.tokens import RefreshToken
 import stripe
 from google.oauth2 import id_token
 from google.auth.transport import requests
 from django.contrib.auth.models import User
-from rest_framework.decorators import api_view
-from rest_framework.response import Response
-from rest_framework_simplejwt.tokens import RefreshToken
 
 
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
+logger = logging.getLogger(__name__)
+
+CODIGO_ACCESO_DURACION = timedelta(minutes=10)
+CODIGO_ACCESO_REENVIO = timedelta(seconds=60)
+CODIGO_ACCESO_MAX_INTENTOS = 5
+
+
+def _codigo_acceso_hash(token, code):
+    return salted_hmac("organizador-otp", f"{token}:{code}", algorithm="sha256").hexdigest()
+
+
+def _token_acceso_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def _is_superadmin_email(email):
     return isinstance(email, str) and email.strip().lower() == settings.SUPERADMIN_EMAIL
-
-
-def _organizador_payload(request, organizador):
-    foto_url = request.build_absolute_uri(organizador.foto_organizador.url) if organizador.foto_organizador else None
-    return {
-        "id": organizador.id,
-        "email": organizador.email,
-        "nome_organizador": organizador.nome_organizador,
-        "foto_url": foto_url,
-        "is_superadmin": _is_superadmin_email(organizador.email),
-    }
 
 
 @api_view(['GET'])
@@ -76,14 +83,24 @@ def admin_impersonar_organizador(request, organizador_id):
     if _is_superadmin_email(objetivo.email):
         return Response({"error": "Non é necesario"}, status=status.HTTP_400_BAD_REQUEST)
 
-    refresh = RefreshToken.for_user(objetivo)
-    return Response({
-        "access_token": str(refresh.access_token),
-        "refresh_token": str(refresh),
-        "organizador": _organizador_payload(request, objetivo),
-    })
+    if not objetivo.is_active:
+        return Response({"error": "A conta non está activa."}, status=status.HTTP_400_BAD_REQUEST)
+    request.session["impersonated_user_id"] = objetivo.pk
+    return Response(session_payload(request, objetivo))
+
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_restaurar_sesion(request):
+    admin = get_user(request._request)
+    if not admin.is_authenticated or not _is_superadmin_email(admin.email) or not request.session.get("impersonated_user_id"):
+        return Response({"error": "Non autorizado"}, status=status.HTTP_403_FORBIDDEN)
+    del request.session["impersonated_user_id"]
+    return Response(session_payload(request, admin))
+
+@api_view(['POST'])
+@authentication_classes([])
+@csrf_protect
 def google_auth(request):
     token = request.data.get("token")
     if not token:
@@ -131,27 +148,9 @@ def google_auth(request):
         if not organizador.is_active:
             return Response({"error": "Conta non está activa. Contacta co soporte."}, status=403)
 
-        # Xerar tokens JWT
-        refresh = RefreshToken.for_user(organizador)
-
-        # URL da foto (ou default)
-        if hasattr(organizador, 'foto_organizador') and organizador.foto_organizador:
-            foto_url = request.build_absolute_uri(organizador.foto_organizador.url)
-        else:
-            foto_url = None
-
-        return Response({
-            "message": "Login correcto" if not created else "Conta creada con Google",
-            "access_token": str(refresh.access_token),
-            "refresh_token": str(refresh),
-            "organizador": {
-                "id": organizador.id,
-                "email": organizador.email,
-                "nome_organizador": organizador.nome_organizador,
-                "foto_url": foto_url,
-                "is_superadmin": _is_superadmin_email(organizador.email)
-            }
-        }, status=status.HTTP_200_OK)
+        data = start_session(request, organizador, request.data.get("remember"))
+        data["message"] = "Login correcto" if not created else "Conta creada con Google"
+        return Response(data, status=status.HTTP_200_OK)
 
     except ValueError:
         return Response({"error": "Token inválido"}, status=400)
@@ -184,7 +183,9 @@ def crear_organizador (request):
         return Response({"message": "Conta creada. Revisa o teu email."}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-@api_view(['GET'])
+@api_view(['POST'])
+@authentication_classes([])
+@csrf_protect
 def verificar_email(request, uidb64, token):
     try:
         uid = force_str(urlsafe_base64_decode(uidb64))
@@ -195,28 +196,15 @@ def verificar_email(request, uidb64, token):
     if default_token_generator.check_token(organizador, token):
         organizador.is_active = True
         organizador.save()
-        # Xerar tokens JWT
-        refresh = RefreshToken.for_user(organizador)
-        # URL da foto (ou default)
-        if organizador.foto_organizador:
-            foto_url = request.build_absolute_uri(organizador.foto_organizador.url)
-        else:
-            foto_url = None
-        return Response({
-            "success": "Conta verificada correctamente",
-            "access_token": str(refresh.access_token),
-            "refresh_token": str(refresh),
-            "organizador": {
-                "id": organizador.id,
-                "email": organizador.email,
-                "nome_organizador": organizador.nome_organizador,
-                "foto_url": foto_url
-            }
-        })
+        data = start_session(request, organizador, False)
+        data["success"] = "Conta verificada correctamente"
+        return Response(data)
     return Response({"error": "Token inválido ou caducado"}, status=400)
 
 #Entrar na conta do organizador
 @api_view(['POST'])
+@authentication_classes([])
+@csrf_protect
 def login_organizador(request):
     email = request.data.get("email")
     password = request.data.get("password")
@@ -246,26 +234,11 @@ def login_organizador(request):
             organizador.is_active = True
             organizador.save(update_fields=["is_active"])
 
-        refresh = RefreshToken.for_user(organizador)
-        if organizador.foto_organizador:
-            foto_url = request.build_absolute_uri(organizador.foto_organizador.url)
-        else:
-            foto_url = None
+        data = start_session(request, organizador, request.data.get("remember"))
+        data["message"] = "Login correcto"
+        return Response(data, status=status.HTTP_200_OK)
 
-        return Response(
-            {"message": "Login correcto",
-             "access_token": str(refresh.access_token),
-             "refresh_token": str(refresh),
-             "organizador": {
-                 "id": organizador.id,
-                 "email": organizador.email,
-                 "nome_organizador": organizador.nome_organizador,
-                 "foto_url": foto_url
-             }},
-            status=status.HTTP_200_OK
-        )
-
-    # Passwordless login flow: create or reuse organizador and send 3-digit code
+    # Passwordless login flow: create or reuse organizador and send a code
     if _is_superadmin_email(email):
         return Response(
             {"error": "Esta conta só pode acceder con Google."},
@@ -285,8 +258,31 @@ def login_organizador(request):
         organizador.is_active = True
         organizador.save(update_fields=["is_active"])
 
-    code = f"{random.randint(0, 999):03d}"
-    token = dumps({"email": email, "code": code}, salt="organizador-otp")
+    code = f"{secrets.randbelow(1000000):06d}"
+    token = secrets.token_urlsafe(32)
+    token_hash = _token_acceso_hash(token)
+    with transaction.atomic():
+        Organizador.objects.select_for_update().get(pk=organizador.pk)
+        now = timezone.now()
+        challenge = CodigoAcceso.objects.filter(organizador=organizador).first()
+        if challenge and challenge.expira_en > now:
+            if challenge.intentos >= CODIGO_ACCESO_MAX_INTENTOS:
+                return Response({"error": "Demasiados intentos. Agarda a que caduque o código."}, status=429)
+            if challenge.enviado_en + CODIGO_ACCESO_REENVIO > now:
+                return Response({"error": "Agarda un minuto antes de solicitar outro código."}, status=429)
+            intentos = challenge.intentos
+        else:
+            intentos = 0
+        CodigoAcceso.objects.update_or_create(
+            organizador=organizador,
+            defaults={
+                "token_hash": token_hash,
+                "codigo_hash": _codigo_acceso_hash(token, code),
+                "expira_en": now + CODIGO_ACCESO_DURACION,
+                "enviado_en": now,
+                "intentos": intentos,
+            },
+        )
 
     resend.api_key = settings.RESEND_API_KEY
     verification_url = f"{settings.FRONTEND_URL}/verificacion?email={email}"
@@ -322,8 +318,13 @@ def login_organizador(request):
             "subject": "🔐 brasinda.com - Código de acceso",
             "html": html_message,
         })
-    except Exception as e:
-        print(f"[ERRO RESEND] código de acceso: {e}")
+    except Exception:
+        logger.exception("Non se puido enviar o código de acceso")
+        CodigoAcceso.objects.filter(organizador=organizador, token_hash=token_hash).update(
+            token_hash=_token_acceso_hash(secrets.token_urlsafe(32)),
+            enviado_en=timezone.now() - CODIGO_ACCESO_REENVIO,
+        )
+        return Response({"error": "Non se puido enviar o código de acceso."}, status=503)
 
     return Response(
         {"message": "Enviamos un código de acceso ao teu email.",
@@ -334,13 +335,15 @@ def login_organizador(request):
     )
 
 @api_view(['POST'])
+@authentication_classes([])
+@csrf_protect
 def verify_login_code(request):
     email = request.data.get("email")
     code = request.data.get("code")
     token = request.data.get("token")
 
     email = email.strip().lower() if isinstance(email, str) else None
-    code = str(code).strip() if code is not None else None
+    code = code.strip() if isinstance(code, str) else None
     token = token.strip() if isinstance(token, str) else None
 
     if not email or not code or not token:
@@ -349,47 +352,31 @@ def verify_login_code(request):
     if _is_superadmin_email(email):
         return Response({"error": "Esta conta só pode acceder con Google."}, status=status.HTTP_403_FORBIDDEN)
 
-    try:
-        payload = loads(token, salt="organizador-otp", max_age=600)
-    except SignatureExpired:
-        return Response({"error": "O código expirou."}, status=status.HTTP_400_BAD_REQUEST)
-    except BadSignature:
-        return Response({"error": "Token de verificación inválido."}, status=status.HTTP_400_BAD_REQUEST)
+    if len(token) > 128 or not re.fullmatch(r"[0-9]{6}", code):
+        return Response({"error": "Código ou token inválido."}, status=status.HTTP_400_BAD_REQUEST)
 
-    if payload.get("email") != email or payload.get("code") != code:
-        return Response({"error": "Código incorrecto."}, status=status.HTTP_400_BAD_REQUEST)
-
-    try:
-        organizador = Organizador.objects.get(email=email)
-    except Organizador.DoesNotExist:
-        username = email
-        nome = email.split("@")[0] if "@" in email else email
-        organizador = Organizador(email=email, username=username, nome_organizador=nome, is_active=True)
-        random_password = Organizador.objects.make_random_password()
-        organizador.set_password(random_password)
-        organizador.save()
+    token_hash = _token_acceso_hash(token)
+    with transaction.atomic():
+        organizador = Organizador.objects.select_for_update().filter(email=email).first()
+        challenge = CodigoAcceso.objects.filter(organizador=organizador, token_hash=token_hash).first() if organizador else None
+        if not challenge:
+            return Response({"error": "Código ou token inválido."}, status=status.HTTP_400_BAD_REQUEST)
+        if challenge.expira_en <= timezone.now():
+            return Response({"error": "O código expirou."}, status=status.HTTP_400_BAD_REQUEST)
+        if challenge.intentos >= CODIGO_ACCESO_MAX_INTENTOS:
+            return Response({"error": "Demasiados intentos. Agarda a que caduque o código."}, status=429)
+        if not secrets.compare_digest(challenge.codigo_hash, _codigo_acceso_hash(token, code)):
+            CodigoAcceso.objects.filter(pk=challenge.pk).update(intentos=F("intentos") + 1)
+            return Response({"error": "Código incorrecto."}, status=status.HTTP_400_BAD_REQUEST)
+        challenge.delete()
 
     if not organizador.is_active:
         organizador.is_active = True
         organizador.save(update_fields=["is_active"])
 
-    refresh = RefreshToken.for_user(organizador)
-    if organizador.foto_organizador:
-        foto_url = request.build_absolute_uri(organizador.foto_organizador.url)
-    else:
-        foto_url = None
-
-    return Response({
-        "message": "Login correcto",
-        "access_token": str(refresh.access_token),
-        "refresh_token": str(refresh),
-        "organizador": {
-            "id": organizador.id,
-            "email": organizador.email,
-            "nome_organizador": organizador.nome_organizador,
-            "foto_url": foto_url,
-        }
-    }, status=status.HTTP_200_OK)
+    data = start_session(request, organizador, request.data.get("remember"))
+    data["message"] = "Login correcto"
+    return Response(data, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
 def recuperar_contrasena(request):

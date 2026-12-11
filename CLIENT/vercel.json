@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/backend/:path*", "destination": "https://indacom-production.up.railway.app/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

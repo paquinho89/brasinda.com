@@ -1,82 +1,75 @@
 import { createContext, useContext, useEffect, useState } from "react";
-
-interface OrganizadorType {
-  nome_organizador: string;
-  foto_url?: string | null;
-  email?: string;
-  id?: number;
-  is_superadmin?: boolean;
-}
+import {
+  endSession, ensureFreshSession, refreshSession, setSession, subscribeSession,
+  type Organizador, type SessionData,
+} from "../utils/authSession";
 
 interface AuthContextType {
-  organizador: OrganizadorType | null;
-  token: string | null;              // gardamos token
-  login: (data: OrganizadorType, token: string, refreshToken?: string) => void;
-  logout: () => void;
+  organizador: Organizador | null;
+  token: string | null;
+  impersonating: boolean;
+  login: (session: SessionData) => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const parseOrganizadorFromStorage = (): OrganizadorType | null => {
-  try {
-    const orgRaw = localStorage.getItem("organizador");
-    if (!orgRaw) return null;
-
-    const parsed = JSON.parse(orgRaw);
-    if (!parsed || typeof parsed !== "object") return null;
-
-    return {
-      nome_organizador: parsed.nome_organizador || parsed.nome || parsed.username || "Organizador",
-      foto_url: parsed.foto_url || parsed.foto_organizador || null,
-      email: parsed.email,
-      id: parsed.id,
-      is_superadmin: !!parsed.is_superadmin,
-    };
-  } catch {
-    localStorage.removeItem("organizador");
-    return null;
-  }
-};
-
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const [organizador, setOrganizador] = useState<OrganizadorType | null>(() => parseOrganizadorFromStorage());
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem("access_token"));
+  const [session, setCurrentSession] = useState<SessionData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    setOrganizador(parseOrganizadorFromStorage());
-    setToken(localStorage.getItem("access_token"));
-  }, []);
-
-  // Now accepts optional refreshToken
-  const login = (data: OrganizadorType, token: string, refreshToken?: string) => {
-    const normalizedData: OrganizadorType = {
-      nome_organizador: (data as any).nome_organizador || (data as any).nome || (data as any).username || "Organizador",
-      foto_url: (data as any).foto_url || (data as any).foto_organizador || null,
-      email: data.email,
-      id: data.id,
-      is_superadmin: !!data.is_superadmin,
-    };
-
-    localStorage.setItem("organizador", JSON.stringify(normalizedData));
-    localStorage.setItem("access_token", token);
-    if (refreshToken) {
-      localStorage.setItem("refresh_token", refreshToken);
-    }
-    setOrganizador(normalizedData);
-    setToken(token);
-  };
-
-  const logout = () => {
-    localStorage.removeItem("organizador");
+    let active = true;
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
+    localStorage.removeItem("organizador");
     localStorage.removeItem("superadmin_session");
-    setOrganizador(null);
-    setToken(null);
-  };
+    const unsubscribe = subscribeSession(value => {
+      setCurrentSession(value);
+      setError("");
+    });
+    setLoading(true);
+    setError("");
+    refreshSession()
+      .then(data => { if (active) setCurrentSession(data); })
+      .catch(() => { if (active) setError("Non se puido recuperar a sesión. Comproba a conexión."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; unsubscribe(); };
+  }, [retry]);
+
+  useEffect(() => {
+    if (!session) return;
+    const onActivity = () => {
+      ensureFreshSession().catch(() => setError("Non se puido renovar a sesión. Comproba a conexión."));
+    };
+    window.addEventListener("pointerdown", onActivity);
+    window.addEventListener("keydown", onActivity);
+    window.addEventListener("focus", onActivity);
+    window.addEventListener("scroll", onActivity, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("focus", onActivity);
+      window.removeEventListener("scroll", onActivity);
+    };
+  }, [!!session]);
+
+  if (loading) return <p role="status">Comprobando a sesión...</p>;
+  if (error && !session) {
+    return <div role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Reintentar</button></div>;
+  }
 
   return (
-    <AuthContext.Provider value={{ organizador, token, login, logout }}>
+    <AuthContext.Provider value={{
+      organizador: session?.organizador ?? null,
+      token: session?.access_token ?? null,
+      impersonating: session?.impersonating ?? false,
+      login: setSession,
+      logout: endSession,
+    }}>
+      {error && <div role="alert">{error} <button type="button" onClick={() => { setError(""); refreshSession().catch(() => setError("Non se puido renovar a sesión.")); }}>Reintentar</button></div>}
       {children}
     </AuthContext.Provider>
   );

@@ -44,15 +44,10 @@ export default function TipoEvento() {
     if (uid && token && !verificado && !verificando) {
       setVerificando(true);
       axios
-        .get(`${API_BASE_URL}/organizador/verificar/${uid}/${token}/`)
+        .post(`${API_BASE_URL}/organizador/verificar/${uid}/${token}/`)
         .then((res) => {
           if (res.data && res.data.access_token && res.data.organizador) {
-            // Store refresh token if present
-            login(
-              res.data.organizador,
-              res.data.access_token,
-              res.data.refresh_token ? res.data.refresh_token : undefined
-            );
+            login(res.data);
             setVerificado(true);
             setMessage("Conta verificada correctamente. Xa podes publicar o teu primeiro evento!");
             setTimeout(() => {

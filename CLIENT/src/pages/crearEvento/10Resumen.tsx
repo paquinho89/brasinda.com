@@ -7,6 +7,7 @@ import type { OutletContext } from "./0ElementoPadre";
 import API_BASE_URL from "../../utils/api";
 import { FaArrowLeft } from "react-icons/fa";
 import { serializarPreguntas } from "./CamposPreguntas";
+import { calcularPrezo } from "../../utils/prezos";
 
 const Resumen: React.FC = () => {
   const { evento } = useOutletContext<OutletContext>();
@@ -29,7 +30,6 @@ const Resumen: React.FC = () => {
 
     // Calcular prezo_evento (recibe organizador) e prezo_venta (pvp comprador)
     // seguindo a mesma lóxica que se mostra no Resumen
-    const gastosFactor = 0.05 * 1.21;
     let precioEventoBackend: string | null = null;
     let prezoVentaBackend: string | null = null;
     let prezoAreas = false;
@@ -40,12 +40,13 @@ const Resumen: React.FC = () => {
         .filter(p => !isNaN(p) && p > 0);
       if (prezosValidos.length > 0) {
         prezoAreas = true;
-        const recibesValidos = prezosValidos.map(base =>
-          evento.asumeFees ? base - base * gastosFactor : base
+        const calculos = prezosValidos.map(base =>
+          evento.tipo_gestion_entrada === "pagina"
+            ? calcularPrezo(base, evento.iveRate ?? 0, !!evento.asumeFees)
+            : { recibe: base, prezoVenta: base }
         );
-        const pvpValidos = prezosValidos.map(base =>
-          evento.asumeFees ? base : base + base * gastosFactor
-        );
+        const recibesValidos = calculos.map(calculo => calculo.recibe);
+        const pvpValidos = calculos.map(calculo => calculo.prezoVenta);
         precioEventoBackend = Math.min(...recibesValidos).toFixed(2);
         prezoVentaBackend = Math.min(...pvpValidos).toFixed(2);
       }
@@ -113,9 +114,7 @@ const Resumen: React.FC = () => {
             let prezoVenta = baseZ;
             let recibe = baseZ;
             if (evento.tipo_gestion_entrada === 'pagina') {
-              const gastos = baseZ * 0.05 * 1.21;
-              prezoVenta = evento.asumeFees ? baseZ : baseZ + gastos;
-              recibe = evento.asumeFees ? baseZ - gastos : baseZ;
+              ({ prezoVenta, recibe } = calcularPrezo(baseZ, evento.iveRate ?? 0, !!evento.asumeFees));
             }
             return [zona, {
               prezo_recibe_organizador: recibe.toFixed(2).replace('.', ','),
@@ -384,15 +383,15 @@ const Resumen: React.FC = () => {
                             <td>{zona}</td>
                             <td>{(() => {
                               const baseZ = parseFloat((prezo as string).replace(',', '.'));
-                              const gastos = baseZ * 0.05 * 1.21;
-                              const recibe = evento.asumeFees ? (baseZ - gastos) : baseZ;
+                              const recibe = evento.tipo_gestion_entrada === 'pagina'
+                                ? calcularPrezo(baseZ, evento.iveRate ?? 0, !!evento.asumeFees).recibe
+                                : baseZ;
                               return recibe.toFixed(2).replace('.', ',');
                             })()} €</td>
                             {evento.tipo_gestion_entrada === 'pagina' ? (
                               <td>{(() => {
                                 const baseZ = parseFloat((prezo as string).replace(',', '.'));
-                                const gastos = evento.asumeFees ? 0 : baseZ * 0.05 * 1.21;
-                                const prezo_venta = baseZ + gastos;
+                                const prezo_venta = calcularPrezo(baseZ, evento.iveRate ?? 0, !!evento.asumeFees).prezoVenta;
                                 return prezo_venta.toFixed(2).replace('.', ',');
                               })()} €</td>
                             ) : null}

@@ -189,7 +189,7 @@ export default function SettingsOrganizador() {
         throw new Error("Error ao eliminar conta");
       }
 
-      logout();
+      await logout();
       navigate("/");
       alert("Conta eliminada correctamente");
     } catch (err: any) {

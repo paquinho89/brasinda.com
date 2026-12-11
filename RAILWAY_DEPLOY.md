@@ -38,19 +38,38 @@ Variables mínimas recomendadas:
 3. Comandos recomendados:
    - Build Command: `npm ci && npm run build`
    - Start Command: `npm run preview -- --host 0.0.0.0 --port $PORT`
-4. Variables de entorno de frontend usando como base `CLIENT/.env.production.example`.
+4. Configura `VITE_GOOGLE_CLIENT_ID` no frontend.
 
-Variable clave:
+Para a sesión, o navegador debe acceder á API no mesmo dominio do frontend,
+baixo `/api/backend/`. En Vercel, `CLIENT/vercel.json` xa dirixe esta ruta a
+`https://indacom-production.up.railway.app/`. Noutros despregamentos configura
+un proxy equivalente que elimine o prefixo `/api/backend`, conserve as cookies
+`Set-Cookie` e reenvíe os encabezados HTTPS ao backend. O comando de preview
+de Vite non substitúe ese proxy en produción.
 
-- `VITE_API_BASE_URL=https://<backend>.up.railway.app`
+En desenvolvemento, o proxy de Vite dirixe esa ruta a `http://localhost:8000`.
+Configura `FRONTEND_URL` no backend co URL exacto do frontend e engade calquera
+outra orixe permitida a `CSRF_TRUSTED_ORIGINS`.
 
 ## 3) Importante sobre URLs hardcodeadas
 
-O proxecto tiña moitas chamadas a `http://localhost:8000`. Agora hai unha reescritura global en `CLIENT/src/main.tsx` que, en produción, converte automaticamente esas URLs a `VITE_API_BASE_URL`.
+As chamadas antigas a `http://localhost:8000` e ao valor de `VITE_API_BASE_URL`
+redirixiranse ao proxy do mesmo dominio.
 
-Isto permite despregar xa, e máis adiante podes refactorizar compoñente a compoñente para usar un cliente API común.
+As sesións lembradas duran 30 días sen actividade e renóvanse co uso. Sen
+seleccionar «Lembrar sesión», a cookie dura ata pechar o navegador. A cookie
+de sesión é `HttpOnly`, `SameSite=Lax` e `Secure` cando `DEBUG=False`; os tokens
+de acceso permanecen en memoria. As sesións antigas con tokens no almacenamento
+local deixan de ser válidas e os usuarios deben volver iniciar sesión.
 
 ## 4) Proba rápida despois do deploy
+
+O inicio de sesión por correo require a migración `organizador.0019_codigoacceso`.
+O `Procfile` executa `migrate` no arranque; noutros despregamentos hai que executar
+`python BACKEND/manage.py migrate` antes de activar a nova versión. Os códigos
+anteriores deixan de ser válidos e débese solicitar un novo código de seis cifras.
+O código caduca aos dez minutos, permite cinco intentos e só se pode reenviar
+unha vez por minuto.
 
 1. Abre a URL do backend e comproba que responde (por exemplo, algún endpoint público).
 2. Abre a URL do frontend e comproba:

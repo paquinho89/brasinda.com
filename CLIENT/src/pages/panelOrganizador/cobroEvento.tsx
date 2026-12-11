@@ -1,3 +1,4 @@
+import { getAccessToken } from "../../utils/authSession";
 import { Button } from "react-bootstrap";
 import MainNavbar from "../componentes/NavBar";
 import { FaCalendarAlt, FaMapMarkerAlt, FaEuroSign, FaExclamationTriangle, FaArrowLeft, FaCheckCircle, FaTag } from "react-icons/fa";
@@ -42,7 +43,7 @@ export default function CobroEvento() {
   useEffect(() => {
     const fetchEvento = async () => {
       try {
-        const token = localStorage.getItem("access_token");
+        const token = getAccessToken();
         const resp = await fetch(`${API_BASE_URL}/crear-eventos/${id}/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -77,7 +78,7 @@ export default function CobroEvento() {
       try {
         setStripeStatusLoading(true);
         setStripeStatusError(null);
-        const token = localStorage.getItem("access_token");
+        const token = getAccessToken();
         const resp = await fetch(`${API_BASE_URL}/organizador/stripe/onboarding-status/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -143,7 +144,7 @@ export default function CobroEvento() {
   const importeTotal = importeRecaudadoBruto - comisionTotal;
 
   const abrirStripeDashboard = async () => {
-    const token = localStorage.getItem("access_token");
+    const token = getAccessToken();
     try {
       setStripeDashboardLoading(true);
       const resp = await fetch(`${API_BASE_URL}/organizador/stripe/dashboard-link/`, {
@@ -166,7 +167,7 @@ export default function CobroEvento() {
   };
 
   const crearLinkOnboarding = async (forceRecreate = false) => {
-    const token = localStorage.getItem("access_token");
+    const token = getAccessToken();
     const resp = await fetch(`${API_BASE_URL}/organizador/stripe/onboarding-link/`, {
       method: "POST",
       headers: {
@@ -519,7 +520,7 @@ export default function CobroEvento() {
                 onClick={async () => {
                   if (stripeOnboardingCompleted) {
                     try {
-                      const token = localStorage.getItem("access_token");
+                      const token = getAccessToken();
                       await fetch(`${API_BASE_URL}/crear-eventos/${evento.id}/`, {
                         method: "PATCH",
                         headers: {

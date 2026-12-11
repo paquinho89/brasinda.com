@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
 from unittest.mock import Mock, patch
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,11 +14,12 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 from PyPDF2 import PdfReader
+from PyPDF2.generic import ContentStream
 from PIL import Image
 
 from .models import Evento, ReservaButaca
 from .serializers import EventoSerializer
-from .utils_pdf import xerar_pdf_entrada
+from .utils_pdf import xerar_pdf_contrato, xerar_pdf_entrada, xerar_pdf_factura
 
 
 class RecordatorioCompraTests(TestCase):
@@ -363,6 +365,65 @@ class PdfListadoRespostasTests(TestCase):
         self.client.force_authenticate(self.organizador)
         self.assertEqual(self.client.get(self.url).status_code, 200)
 
+    def test_invitation_holders_appear_in_listing_and_downloaded_pdfs(self):
+        self.client.force_authenticate(self.organizador)
+        with patch("eventos.views.enviar_entrada_email"):
+            response = self.client.put(
+                reverse("invitacions_sen_plano", args=[self.evento.id]),
+                {
+                    "cantidade": 2,
+                    "nomes": ["Ane", "Brais"],
+                    "emails": ["ane@example.com", "brais@example.com"],
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        ids = [reserva["id"] for reserva in response.data["reservas"]]
+
+        response = self.client.get(reverse("listado_invitacions", args=[self.evento.id]))
+        self.assertEqual(
+            [(r["nome_titular"], r["email"]) for r in response.data["invitacions"]],
+            [("Ane", "ane@example.com"), ("Brais", "brais@example.com")],
+        )
+
+        for zona in ("sen-plano", "central"):
+            with self.subTest(zona=zona):
+                ReservaButaca.objects.filter(id__in=ids).update(zona=zona)
+                response = self.client.get(self.url)
+                self.assertEqual(response.status_code, 200)
+                texto = "".join(
+                    (page.extract_text() or "") for page in PdfReader(BytesIO(response.content)).pages
+                )
+                texto = "".join(texto.split())
+                for value in ("Ane", "ane@example.com", "Brais", "brais@example.com"):
+                    self.assertIn(value, texto)
+
+        response = self.client.get(
+            reverse("pdf_entradas_multipaxina"), {"reservas": ",".join(map(str, ids))}
+        )
+        self.assertEqual(response.status_code, 200)
+        pages = PdfReader(BytesIO(response.content)).pages
+        self.assertEqual(len(pages), 4)
+        for page, nome, email in zip(
+            (pages[0], pages[2]), ("Ane", "Brais"), ("ane@example.com", "brais@example.com")
+        ):
+            texto = page.extract_text()
+            self.assertIn(nome, texto)
+            self.assertIn(email, texto)
+
+    def test_invitation_without_holder_uses_organizer_in_pdf_listing(self):
+        ReservaButaca.objects.create(
+            evento=self.evento, zona="sen-plano",
+            tipo_reserva=ReservaButaca.TIPO_RESERVA_INVITACION,
+            estado=ReservaButaca.ESTADO_CONFIRMADO,
+        )
+        self.client.force_authenticate(self.organizador)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        texto = "".join(PdfReader(BytesIO(response.content)).pages[0].extract_text().split())
+        self.assertIn(self.organizador.email, texto)
+        self.assertIn(self.organizador.username, texto)
+
     def test_pdf_displays_both_answers_for_each_layout(self):
         self.client.force_authenticate(self.organizador)
         for zona in ("sen-plano", "central"):
@@ -464,3 +525,62 @@ class PdfEntradaInvitacionTests(TestCase):
         self.assertNotIn("12.50", texto)
         self.assertNotIn("xestión", texto.lower())
         self.assertNotIn("Non debe aparecer", texto)
+
+
+class PdfFacturaTests(TestCase):
+    def test_paid_watermark_matches_invitation_style(self):
+        evento = SimpleNamespace(nome_evento="Evento")
+        organizador = SimpleNamespace(nome="Organizador", nif="123", enderezo="Enderezo")
+        pdf = xerar_pdf_factura(evento, organizador, 10.0, 12.1, "FAC-1")
+        reader = PdfReader(pdf)
+        self.assertEqual(len(reader.pages), 1)
+        page = reader.pages[0]
+        self.assertIn("Pagada", page.extract_text())
+        self.assertIn("FAC-1", page.extract_text())
+        self.assertIn("12.10", page.extract_text())
+
+        operations = ContentStream(page.get_contents(), reader).operations
+        text_index = next(
+            i for i, (args, op) in enumerate(operations)
+            if op == b"Tj" and str(args[0]) == "Pagada"
+        )
+        start = next(i for i in range(text_index, -1, -1) if operations[i][1] == b"q")
+        watermark = operations[start:text_index]
+        font = next(args for args, op in watermark if op == b"Tf")
+        self.assertEqual(font[1], 48)
+        self.assertEqual(page["/Resources"]["/Font"][font[0]]["/BaseFont"], "/Helvetica-Bold")
+        fill = next(args for args, op in watermark if op == b"rg")
+        for actual, expected in zip(fill, (0.1, 0.35, 0.65)):
+            self.assertAlmostEqual(float(actual), expected)
+        matrix = next(args for args, op in watermark if op == b"cm")
+        for actual, expected in zip(matrix[:4], (0.707107, 0.707107, -0.707107, 0.707107)):
+            self.assertAlmostEqual(float(actual), expected, places=5)
+        self.assertAlmostEqual(float(matrix[4]), float(page.mediabox.width) / 2, places=3)
+        self.assertAlmostEqual(float(matrix[5]), float(page.mediabox.height) / 2, places=3)
+        alphas = [
+            page["/Resources"]["/ExtGState"][args[0]]
+            for args, op in watermark if op == b"gs"
+        ]
+        self.assertTrue(any(float(state.get("/ca", 1)) == 0.18 for state in alphas))
+
+
+class PdfContratoPrezoTests(TestCase):
+    def test_contract_uses_saved_fee_for_new_and_existing_events(self):
+        organizador = get_user_model().objects.create_user(
+            username="contract-org", email="contract@example.com", password="test"
+        )
+        for prezo_venta, gastos in (("128.32", "7,32"), ("127.05", "6,05")):
+            with self.subTest(prezo_venta=prezo_venta):
+                evento = Evento(
+                    organizador=organizador,
+                    nome_evento="Evento",
+                    data_evento=timezone.now(),
+                    tipo_gestion_entrada=Evento.TIPO_ENTRADA_PAGINA,
+                    prezo_base=Decimal("100"),
+                    ive_seleccionado=21,
+                    prezo_recibe_organizador=Decimal("121"),
+                    prezo_venta=Decimal(prezo_venta),
+                )
+                pdf, _ = xerar_pdf_contrato(evento, {"email": organizador.email})
+                texto = "\n".join(page.extract_text() or "" for page in PdfReader(pdf).pages)
+                self.assertIn(f"Gastos de xestión: {gastos}", texto)

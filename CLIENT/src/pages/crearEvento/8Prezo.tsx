@@ -5,6 +5,7 @@ import type { OutletContext } from "./0ElementoPadre";
 import { FaArrowLeft } from "react-icons/fa";
 import { ZONAS_AUDITORIOS } from "../planoAuditorios/ZonasAuditorios";
 import { FaExclamationTriangle } from "react-icons/fa";
+import { calcularPrezo } from "../../utils/prezos";
 
 const PrezoContaBancaria: React.FC = () => {
   // 5% gastos de xestión (usado nos cálculos inline)
@@ -133,29 +134,9 @@ const PrezoContaBancaria: React.FC = () => {
       }
       const base = Number(prezo.replace(",", "."));
       const formattedRawBase = !isNaN(base) && base > 0 ? base.toFixed(2).replace(".", ",") : prezo;
-      const pvpCalculado = (() => {
-        const ivaRate = iveRate ?? 0;
-        if (!isNaN(base) && base > 0) {
-          const ivaPrecio = base * ivaRate;
-          const gastosBase = base * 0.05;
-          const gastosIVE = gastosBase * 0.21; // IVE normal por defecto
-          const gastos = checkOrganizador ? 0 : gastosBase + gastosIVE;
-          return (base + ivaPrecio + gastos).toFixed(2).replace(".", ",");
-        }
-        return prezo;
-      })();
-      // O que realmente recibe o organizador = base + IVE por entrada - gastos que asume
-      const recibeCalculado = (() => {
-        const ivaRate = iveRate ?? 0;
-        if (!isNaN(base) && base > 0) {
-          const ivaPrecio = base * ivaRate;
-          const gastosBase = base * 0.05;
-          const gastosIVE = gastosBase * 0.21; // IVE normal por defecto
-          const gastos = checkOrganizador ? gastosBase + gastosIVE : 0;
-          return (base + ivaPrecio - gastos).toFixed(2).replace(".", ",");
-        }
-        return prezo;
-      })();
+      const calculo = calcularPrezo(base, iveRate ?? 0, checkOrganizador);
+      const pvpCalculado = !isNaN(base) && base > 0 ? calculo.prezoVenta.toFixed(2).replace(".", ",") : prezo;
+      const recibeCalculado = !isNaN(base) && base > 0 ? calculo.recibe.toFixed(2).replace(".", ",") : prezo;
       const gastosAsumeValor: "organizador" | "comprador" = checkComprador ? "comprador" : "organizador";
       const isManualGestion = !isGestionPagina;
       const iveSeleccionado: 0 | 10 | 21 =
@@ -251,16 +232,47 @@ const PrezoContaBancaria: React.FC = () => {
                 <Form.Group className="mb-3">
                   {(() => {
                     const base = Number(prezo.replace(",", "."));
-                    const gastosBase = base * 0.05;
-                    const gastosIVE = gastosBase * 0.21; // IVE de gastos de xestión sempre 21%
-                    const gastosTotais = gastosBase + gastosIVE; // prezo*0.05 + prezo*0.05*0.21
+                    const { gastosBase, gastosIve: gastosIVE, gastosTotais, prezoVenta: pvpTotal, recibe: recibeTotal } =
+                      calcularPrezo(base, iveRate ?? 0, checkOrganizador);
                     const fmtGastos = (!isNaN(base) && base > 0)
                       ? gastosTotais.toLocaleString("gl-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                       : null;
-                   
+
                     return (
                       <>
                         <div style={{ marginBottom: 12 }}>
+                          <h5 style={{ marginBottom: 10 }}>IVE</h5>
+                          <Form.Check
+                            type="radio"
+                            id="sen-ive"
+                            name="ive-rate"
+                            label="Non quero aplicar o IVE (0%)"
+                            checked={iveRate === 0}
+                            onChange={() => setIveRate(0)}
+                            className="mb-2"
+                          />
+                          <Form.Check
+                            type="radio"
+                            id="ive-reducido"
+                            name="ive-rate"
+                            label="IVE reducido (10%)"
+                            checked={iveRate === 0.10}
+                            onChange={() => setIveRate(0.10)}
+                            className="mb-2"
+                          />
+                          <Form.Check
+                            type="radio"
+                            id="ive-normal"
+                            name="ive-rate"
+                            label="IVE normal (21%)"
+                            checked={iveRate === 0.21}
+                            onChange={() => setIveRate(0.21)}
+                          />
+                          <div style={{ marginTop: 10, fontSize: "0.95rem", color: "#333" }}>
+                            IVE por entrada = {prezo && !isNaN(Number(prezo.replace(",", "."))) ? (Number(prezo.replace(",", ".")) * (iveRate ?? 0)).toFixed(2).replace(".", ",") : "0,00"} €
+                          </div>
+                        </div>
+                        <div className="mt-3" style={{ paddingTop: 14, borderTop: "1px solid #dee2e6" }}>
                           <h5 style={{ marginBottom: 10 }}>Gastos de Xestión</h5>
                           <div style={{ fontSize: "1rem", marginBottom: 10 }}>
                             {fmtGastos
@@ -326,50 +338,11 @@ const PrezoContaBancaria: React.FC = () => {
                             </div>
                           </div>
                         </div>
-                        <div className="mt-3" style={{ paddingTop: 14, borderTop: "1px solid #dee2e6" }}>
-                          <h5 style={{ marginBottom: 10 }}>IVE</h5>
-                          <Form.Check
-                            type="radio"
-                            id="sen-ive"
-                            name="ive-rate"
-                            label="Non quero aplicar o IVE (0%)"
-                            checked={iveRate === 0}
-                            onChange={() => setIveRate(0)}
-                            className="mb-2"
-                          />
-                          <Form.Check
-                            type="radio"
-                            id="ive-reducido"
-                            name="ive-rate"
-                            label="IVE reducido (10%)"
-                            checked={iveRate === 0.10}
-                            onChange={() => setIveRate(0.10)}
-                            className="mb-2"
-                          />
-                          <Form.Check
-                            type="radio"
-                            id="ive-normal"
-                            name="ive-rate"
-                            label="IVE normal (21%)"
-                            checked={iveRate === 0.21}
-                            onChange={() => setIveRate(0.21)}
-                          />
-                          <div style={{ marginTop: 10, fontSize: "0.95rem", color: "#333" }}>
-                            IVE por entrada = {prezo && !isNaN(Number(prezo.replace(",", "."))) ? (Number(prezo.replace(",", ".")) * (iveRate ?? 0)).toFixed(2).replace(".", ",") : "0,00"} €
-                          </div>
-                        </div>
                         {iveRate !== null && !isNaN(base) && base > 0 && (() => {
                           const ivaPrecio = base * iveRate;
                           const ivaTexto = ivaPrecio > 0
                             ? ` + ${ivaPrecio.toLocaleString("gl-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € (IVE da entrada ${Math.round(iveRate * 100)}%)`
                             : "";
-                          const pvpTotal = base
-                            + ivaPrecio
-                            + (checkOrganizador ? 0 : gastosTotais)
-                          // Recibes = base + IVE por entrada - o que SI asume o organizador
-                          const recibeTotal = base
-                            + ivaPrecio
-                            - (checkOrganizador ? gastosTotais : 0)
                           const fmtPvpTotal = pvpTotal.toLocaleString("gl-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                           const fmtRecibe = recibeTotal.toLocaleString("gl-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                           return (
@@ -396,7 +369,7 @@ const PrezoContaBancaria: React.FC = () => {
                                 </div>
                               </div>
                             </div>
-                            
+
                           );
                         })()}
                       </>
@@ -413,7 +386,7 @@ const PrezoContaBancaria: React.FC = () => {
                 const audSantiago = normalize("Auditorio de Santiago");
                 if (![audVerin, audOurense, audSantiago].includes(lugarNorm)) return null;
                 return (
-                  
+
                   <div style={{ paddingTop: 14, display: "flex", justifyContent: "center" }}>
                   <Button
                     variant={mostrarZonas ? "secondary" : "outline-secondary"}
@@ -441,6 +414,35 @@ const PrezoContaBancaria: React.FC = () => {
               })()}
               {mostrarZonas && isGestionPagina && (
                 <>
+                  <div style={{ paddingBottom: 18, marginBottom: 24, borderBottom: "1px solid #dee2e6" }}>
+                    <h5 style={{ marginBottom: 10 }}>IVE</h5>
+                    <Form.Check
+                      type="radio"
+                      id="sen-ive-zona-superior"
+                      name="ive-rate-zona"
+                      label="Non quero aplicar o IVE (0%)"
+                      checked={iveRate === 0}
+                      onChange={() => setIveRate(0)}
+                      className="mb-2"
+                    />
+                    <Form.Check
+                      type="radio"
+                      id="ive-reducido-zona-superior"
+                      name="ive-rate-zona"
+                      label="IVE reducido (10%)"
+                      checked={iveRate === 0.10}
+                      onChange={() => setIveRate(0.10)}
+                      className="mb-2"
+                    />
+                    <Form.Check
+                      type="radio"
+                      id="ive-normal-zona-superior"
+                      name="ive-rate-zona"
+                      label="IVE normal (21%)"
+                      checked={iveRate === 0.21}
+                      onChange={() => setIveRate(0.21)}
+                    />
+                  </div>
                   <div style={{ marginBottom: 16 }}>
                     <h5 style={{ marginBottom: 10 }}>Gastos de Xestión</h5>
                     <div style={{ fontSize: "1rem", marginBottom: 10 }}>
@@ -503,35 +505,6 @@ const PrezoContaBancaria: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                    <div className="mt-4" style={{ marginTop: 24, paddingTop: 14, paddingBottom: 18, marginBottom: 24, borderTop: "1px solid #dee2e6", borderBottom: "1px solid #dee2e6" }}>
-                      <h5 style={{ marginBottom: 10 }}>IVE</h5>
-                      <Form.Check
-                        type="radio"
-                        id="sen-ive-zona-superior"
-                        name="ive-rate-zona"
-                        label="Non quero aplicar o IVE (0%)"
-                        checked={iveRate === 0}
-                        onChange={() => setIveRate(0)}
-                        className="mb-2"
-                      />
-                      <Form.Check
-                        type="radio"
-                        id="ive-reducido-zona-superior"
-                        name="ive-rate-zona"
-                        label="IVE reducido (10%)"
-                        checked={iveRate === 0.10}
-                        onChange={() => setIveRate(0.10)}
-                        className="mb-2"
-                      />
-                      <Form.Check
-                        type="radio"
-                        id="ive-normal-zona-superior"
-                        name="ive-rate-zona"
-                        label="IVE normal (21%)"
-                        checked={iveRate === 0.21}
-                        onChange={() => setIveRate(0.21)}
-                      />
-                    </div>
                   {errorPrezoZona && (
                     <div className="alert alert-danger" style={{ background: "#ffe6f3", color: "#000", marginTop: 0, display: 'flex', alignItems: 'center' }}>
                       <FaExclamationTriangle style={{ color: '#ff0093', marginRight: 8 }} />
@@ -543,7 +516,7 @@ const PrezoContaBancaria: React.FC = () => {
               {/* Inputs dinámicos para prezos por zona, só se está activado */}
               {mostrarZonas && (() => {
                 // Normalizar o nome do auditorio igual que no resto do ficheiro
-                const normalize = (str: string) => (str || "").normalize('NFD').replace(/[ -\u036f]/g, '').toLowerCase().trim();
+                const normalize = (str: string) => (str || "").normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
                 const lugarEventoNorm = normalize(evento.lugar);
                 const zonasKeys = Object.keys(ZONAS_AUDITORIOS);
                 const normalizedKeyMap = Object.fromEntries(zonasKeys.map(k => [normalize(k), k]));
@@ -584,13 +557,9 @@ const PrezoContaBancaria: React.FC = () => {
                           {(() => {
                             const baseZona = Number((prezosZona[zona] || "").replace(",", "."));
                             if (!isGestionPagina || iveRate === null || isNaN(baseZona) || baseZona <= 0) return null;
-                            const gastosBaseZ = baseZona * 0.05;
-                            const gastosIVEZ = gastosBaseZ * 0.21;
-                            const gastosTotaisZ = gastosBaseZ + gastosIVEZ;
-                            const ivaPrecioZ = baseZona * (iveRate ?? 0);
+                            const { gastosBase: gastosBaseZ, gastosIve: gastosIVEZ, gastosTotais: gastosTotaisZ, ive: ivaPrecioZ, prezoVenta: pvpZ, recibe: recibeZ } =
+                              calcularPrezo(baseZona, iveRate, checkOrganizador);
                             const ivaTextoZ = ivaPrecioZ > 0 ? ` + ${ivaPrecioZ.toLocaleString("gl-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € (IVE ${Math.round(iveRate * 100)}%)` : "";
-                            const pvpZ = baseZona + ivaPrecioZ + (checkOrganizador ? 0 : gastosTotaisZ);
-                            const recibeZ = baseZona + ivaPrecioZ - (checkOrganizador ? gastosTotaisZ : 0);
                             const fmt = (n: number) => n.toLocaleString("gl-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             return (
                               <div style={{ marginTop: 8, background: "#fff0f8", borderRadius: 8, padding: "10px 14px", fontSize: "0.9em" }}>
@@ -601,7 +570,7 @@ const PrezoContaBancaria: React.FC = () => {
                                 <div style={{ marginTop: 0.5, marginBottom: 8, fontSize: "0.85em", color: "#555" }}>
                                   {fmt(gastosBaseZ)}€ (5%) + {fmt(gastosIVEZ)}€ (21% IVE)
                                 </div>
-                                
+
                                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                                   <span style={{ color: "#555", fontSize: "0.85rem" }}>
                                     • Recibes por entrada:
@@ -612,7 +581,7 @@ const PrezoContaBancaria: React.FC = () => {
                                   {baseZona} €{ivaTextoZ}
                                   {checkOrganizador ? ` - ${fmt(gastosTotaisZ)} € (Xestión)` : ""}
                                 </div>
-                                
+
                                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                                   <span style={{ color: "#555" }}>• Prezo Venta:</span>
                                   <strong style={{ color: "black" }}>{fmt(pvpZ)} €</strong>

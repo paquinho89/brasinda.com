@@ -2,33 +2,13 @@ import { useState } from "react";
 import { Button, Card, ListGroup } from "react-bootstrap";
 import { FaSignInAlt, FaTools, FaTicketAlt, FaQrcode } from "react-icons/fa";
 import { useAuth } from "../AuthContext";
-import { useTranslations } from "../../i18n/useTranslations";
 import { useNavigate } from "react-router-dom";
 
 export default function UserAvatarToggle({ hideLanguages: _hideLanguages = false }: { hideLanguages?: boolean }) {
   const navigate = useNavigate();
   const { organizador, logout } = useAuth();
-  const { t } = useTranslations();
   const [open, setOpen] = useState(false);
-  let organizadorUI = organizador;
-  if (!organizadorUI) {
-    try {
-      const raw = localStorage.getItem("organizador");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed) {
-          organizadorUI = {
-            nome_organizador: parsed.nome_organizador || parsed.nome || parsed.username || t("navbar.organizerFallback"),
-            foto_url: parsed.foto_url || parsed.foto_organizador || null,
-            email: parsed.email,
-            id: parsed.id,
-          };
-        }
-      }
-    } catch {
-      organizadorUI = null;
-    }
-  }
+  const organizadorUI = organizador;
   if (!organizadorUI) return null;
   return (
     <div style={{ position: 'relative', display: 'inline-block' }}>
@@ -60,9 +40,10 @@ export default function UserAvatarToggle({ hideLanguages: _hideLanguages = false
             </ListGroup.Item>
             
             <ListGroup.Item action onClick={() => {
-            logout();
-            setOpen(false);
-            navigate("/");
+            logout().then(() => {
+              setOpen(false);
+              navigate("/");
+            }).catch(() => alert("Non se puido pechar a sesión. Inténtao de novo."));
           }}>
               <FaSignInAlt style={{ marginRight: "8px" }} /> Pechar sesión
             </ListGroup.Item>

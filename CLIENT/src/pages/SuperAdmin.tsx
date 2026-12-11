@@ -56,16 +56,7 @@ export default function SuperAdmin() {
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Erro");
 
-      // Gardamos a sesión do superusuario para poder volver
-      localStorage.setItem(
-        "superadmin_session",
-        JSON.stringify({
-          organizador,
-          access_token: token,
-          refresh_token: localStorage.getItem("refresh_token"),
-        })
-      );
-      login(data.organizador, data.access_token, data.refresh_token);
+      login(data);
       navigate("/panel-organizador");
     } catch {
       setErro("Non se puido entrar como este usuario.");
@@ -76,7 +67,9 @@ export default function SuperAdmin() {
     <div className="container py-5">
       <div className="d-flex justify-content-between align-items-center mb-4">
         <h2 className="m-0">Superusuario · Organizadores</h2>
-        <button className="btn btn-outline-secondary" onClick={() => { logout(); navigate("/"); }}>
+        <button className="btn btn-outline-secondary" onClick={() => {
+          logout().then(() => navigate("/")).catch(() => setErro("Non se puido pechar a sesión."));
+        }}>
           Pechar sesión
         </button>
       </div>

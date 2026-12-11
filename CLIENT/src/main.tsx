@@ -8,6 +8,8 @@ import { NavBarMessageContext } from './pages/componentes/NavBar';
 import { useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import axios from 'axios';
+import API_BASE_URL from './utils/api';
+import { ensureFreshSession, getAccessToken, getCsrfToken, refreshSession } from './utils/authSession';
 
 
 
@@ -23,51 +25,67 @@ function ProvidersWrapper({ children }: { children: React.ReactNode }) {
 
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '');
-const localApiPrefixes = ['http://localhost:8000', 'http://127.0.0.1:8000'];
+const configuredApiUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '');
+const legacyApiBases = ['http://localhost:8000', 'http://127.0.0.1:8000', configuredApiUrl]
+  .filter((value): value is string => !!value);
 
 const rewriteApiUrl = (url: string) => {
-  if (!apiBaseUrl) {
+  const parsed = new URL(url, window.location.href);
+  if (parsed.origin === window.location.origin &&
+      (parsed.pathname === API_BASE_URL || parsed.pathname.startsWith(`${API_BASE_URL}/`))) {
     return url;
   }
-
-  const matchedPrefix = localApiPrefixes.find((prefix) => url.startsWith(prefix));
-  if (!matchedPrefix) {
-    return url;
+  for (const base of legacyApiBases) {
+    const old = new URL(base, window.location.href);
+    const prefix = old.pathname.replace(/\/+$/, '');
+    if (parsed.origin === old.origin && (parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`))) {
+      return `${API_BASE_URL}${parsed.pathname.slice(prefix.length)}${parsed.search}`;
+    }
   }
-
-  return `${apiBaseUrl}${url.slice(matchedPrefix.length)}`;
+  return url;
 };
 
-if (apiBaseUrl) {
-  const originalFetch = window.fetch.bind(window);
+const isApiUrl = (url: string) => {
+  const parsed = new URL(url, window.location.href);
+  return parsed.origin === window.location.origin &&
+    (parsed.pathname === API_BASE_URL || parsed.pathname.startsWith(`${API_BASE_URL}/`));
+};
 
-  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    if (typeof input === 'string') {
-      return originalFetch(rewriteApiUrl(input), init);
-    }
+const originalFetch = window.fetch.bind(window);
+window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const source = input instanceof Request ? input.url : input.toString();
+  const url = rewriteApiUrl(source);
+  if (!isApiUrl(url)) return originalFetch(input, init);
+  const request = new Request(url, input instanceof Request ? input : undefined);
+  const method = (init?.method || request.method).toUpperCase();
+  await ensureFreshSession();
+  const headers = new Headers(init?.headers || request.headers);
+  const access = getAccessToken();
+  if (access) headers.set('Authorization', `Bearer ${access}`);
+  else headers.delete('Authorization');
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+    headers.set('X-CSRFToken', await getCsrfToken());
+  }
+  const response = await originalFetch(request, { ...init, headers, credentials: 'same-origin' });
+  if (response.status === 401 && access && !url.includes('/organizador/login/')) {
+    await refreshSession();
+  }
+  return response;
+};
 
-    if (input instanceof URL) {
-      return originalFetch(new URL(rewriteApiUrl(input.toString())), init);
-    }
-
-    if (input instanceof Request) {
-      const nextUrl = rewriteApiUrl(input.url);
-      if (nextUrl !== input.url) {
-        return originalFetch(new Request(nextUrl, input), init);
-      }
-    }
-
-    return originalFetch(input, init);
-  }) as typeof window.fetch;
-
-  axios.interceptors.request.use((config) => {
-    if (typeof config.url === 'string') {
-      config.url = rewriteApiUrl(config.url);
-    }
-    return config;
-  });
-}
+axios.interceptors.request.use(async (config) => {
+  if (!config.url) return config;
+  config.url = rewriteApiUrl(config.url);
+  if (!isApiUrl(config.url)) return config;
+  await ensureFreshSession();
+  const access = getAccessToken();
+  if (access) config.headers.set('Authorization', `Bearer ${access}`);
+  else config.headers.delete('Authorization');
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes((config.method || 'get').toUpperCase())) {
+    config.headers.set('X-CSRFToken', await getCsrfToken());
+  }
+  return config;
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

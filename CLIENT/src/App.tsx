@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from './pages/AuthContext';
 import { AuthModalProvider } from './context/AuthModalContext';
 import GlobalLoginModal from './pages/componentes/GlobalLoginModal';
 import SuperAdminBanner from './pages/componentes/SuperAdminBanner';
 import SuperAdmin from './pages/SuperAdmin';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 // Limpa as seleccións de butacas cando se navega a páxinas non permitidas
 function useLimparSeleccionButacas() {
   const location = useLocation();
@@ -119,6 +120,7 @@ function App() {
         <LimparSeleccionButacasWrapper />
         <GlobalLoginModal />
         <SuperAdminBanner />
+        <GlobalLogoutButton />
         <>
           <Routes>
             <Route path="/" element={<Home />} />
@@ -187,6 +189,34 @@ function App() {
         </>
       </Router>
     </AuthModalProvider>
+  );
+}
+
+function GlobalLogoutButton() {
+  const { organizador, logout } = useAuth();
+  const navigate = useNavigate();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  if (!organizador) return null;
+  const closeSession = async () => {
+    setPending(true);
+    setError("");
+    try {
+      await logout();
+      navigate("/");
+    } catch {
+      setError("Non se puido pechar a sesión. Inténtao de novo.");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <div style={{ position: "fixed", left: "1rem", bottom: "5rem", zIndex: 1200 }}>
+      <button type="button" className="btn btn-dark btn-sm" disabled={pending} onClick={closeSession}>
+        Pechar sesión
+      </button>
+      {error && <div role="alert" className="alert alert-danger mt-2">{error}</div>}
+    </div>
   );
 }
 

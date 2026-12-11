@@ -1,21 +1,23 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext";
+import API_BASE_URL from "../../utils/api";
+import { useState } from "react";
 
 export default function SuperAdminBanner() {
-  const { organizador, login } = useAuth();
+  const { organizador, impersonating, login } = useAuth();
   const navigate = useNavigate();
+  const [erro, setErro] = useState("");
 
-  const raw = localStorage.getItem("superadmin_session");
-  if (!raw || !organizador || organizador.is_superadmin) return null;
+  if (!impersonating || !organizador || organizador.is_superadmin) return null;
 
-  const volver = () => {
+  const volver = async () => {
     try {
-      const s = JSON.parse(raw);
-      localStorage.removeItem("superadmin_session");
-      login(s.organizador, s.access_token, s.refresh_token || undefined);
+      const response = await fetch(`${API_BASE_URL}/organizador/admin/restaurar/`, { method: "POST" });
+      if (!response.ok) throw new Error("Non se puido recuperar a sesión de superusuario.");
+      login(await response.json());
       navigate("/superadmin");
     } catch {
-      localStorage.removeItem("superadmin_session");
+      setErro("Non se puido recuperar a sesión de superusuario.");
     }
   };
 
@@ -29,6 +31,7 @@ export default function SuperAdminBanner() {
     >
       <span>Vendo como <strong>{organizador.email}</strong></span>
       <button className="btn btn-sm btn-light" onClick={volver}>Volver a superusuario</button>
+      {erro && <span role="alert">{erro}</span>}
     </div>
   );
 }

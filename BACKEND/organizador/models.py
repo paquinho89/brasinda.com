@@ -44,3 +44,12 @@ class Organizador(AbstractUser):
     def __str__(self):
         return self.email
 
+
+class CodigoAcceso(models.Model):
+    organizador = models.OneToOneField(Organizador, on_delete=models.CASCADE)
+    token_hash = models.CharField(max_length=64)
+    codigo_hash = models.CharField(max_length=64)
+    expira_en = models.DateTimeField()
+    enviado_en = models.DateTimeField()
+    intentos = models.PositiveSmallIntegerField(default=0)
+

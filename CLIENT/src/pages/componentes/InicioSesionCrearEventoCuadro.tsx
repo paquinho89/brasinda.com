@@ -26,6 +26,7 @@ function LoginModalCrearEvento({ show, onClose, redirectTo = "/crear-evento/tipo
     const [errorEmail, setErrorEmail] = useState(""); // Pode tomar valor "invalido"
     const [errorEmailLogin, setErrorEmailLogin] = useState("");
     const [errorLogin, setErrorLogin] = useState("");
+    const [remember, setRemember] = useState(false);
 
     // Limpa todos os estados do modal
     const handleCloseModal = () => {
@@ -33,6 +34,7 @@ function LoginModalCrearEvento({ show, onClose, redirectTo = "/crear-evento/tipo
         setErrorEmail("");
         setErrorEmailLogin("");
         setErrorLogin("");
+        setRemember(false);
         onClose();
     };
 
@@ -61,6 +63,7 @@ function LoginModalCrearEvento({ show, onClose, redirectTo = "/crear-evento/tipo
             }
 
             const verifyUrl = `/verificacion?email=${encodeURIComponent(normalizedEmail)}&token=${encodeURIComponent(token)}&next=${encodeURIComponent(redirectTo)}`;
+            sessionStorage.setItem("remember_login", remember ? "true" : "false");
             onClose();
             window.location.href = verifyUrl;
         } catch (err: any) {
@@ -76,29 +79,31 @@ function LoginModalCrearEvento({ show, onClose, redirectTo = "/crear-evento/tipo
 
     // Google login handler for ID token
     const handleGoogleLogin = async (credentialResponse: CredentialResponse) => {
-        console.log('Google credentialResponse:', credentialResponse);
         const token = credentialResponse.credential;
-        console.log('Google ID token:', token);
         if (!token) {
             alert("Non se recibiu token de Google");
             return;
         }
+        try {
         const response = await fetch(`${API_BASE_URL}/organizador/auth/google/`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
             },
-            body: JSON.stringify({ token }),
+            body: JSON.stringify({ token, remember }),
         });
 
         if (response.ok) {
             const data = await response.json();
-            login(data.organizador, data.access_token || data.access, data.refresh_token);
+            login(data);
             onClose();
             navigate(data.organizador?.is_superadmin ? "/superadmin" : redirectTo);
         } else {
             const err = await response.json().catch(() => ({}));
             alert("Erro ao rexistrarse con Google: " + (err.error || ""));
+        }
+        } catch {
+            setErrorLogin("Non se puido iniciar sesión con Google. Comproba a conexión.");
         }
     };
   
@@ -139,6 +144,14 @@ function LoginModalCrearEvento({ show, onClose, redirectTo = "/crear-evento/tipo
                     {errorEmailLogin}
                 </div>
             )}
+            <Form.Check
+                className="mb-3"
+                id="remember-session"
+                type="checkbox"
+                label="Lembrar sesión"
+                checked={remember}
+                onChange={(event) => setRemember(event.target.checked)}
+            />
             <Form.Group className="mb-3">
                 {/* GOOGLE BUTTON */}
                 <div style={{ display: "flex", justifyContent: "center", marginTop: 20 }}>

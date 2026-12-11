@@ -107,7 +107,14 @@ def xerar_pdf_contrato(evento, organizador):
     except Exception:
         base = None
     iva_text = format_euro(iva_amount) + f" ({int(ive_rate * 100)}%)" if iva_amount is not None else "[por cubrir]"
-    gastos_base_num = base * 0.05 if base is not None else None
+    prezo_recibe_num = safe_number(prezo_evento)
+    prezo_pvp_num = safe_number(prezo_pvp)
+    gastos_total_num = (
+        abs(prezo_pvp_num - prezo_recibe_num)
+        if prezo_pvp_num is not None and prezo_recibe_num is not None
+        else None
+    )
+    gastos_base_num = gastos_total_num / 1.21 if gastos_total_num is not None else None
     gastos_ive_num = gastos_base_num * 0.21 if gastos_base_num is not None else None
     gastos_base_text = format_euro(gastos_base_num)
     gastos_ive_text = format_euro(gastos_ive_num)
@@ -572,8 +579,8 @@ def xerar_pdf_listado(evento, reservas):
         butaca = getattr(r, "butaca", "") or "-"
         tipo = getattr(r, "tipo_reserva", "") or "-"
         if tipo == "invitacion":
-            nome = getattr(evento.organizador, "nome_organizador", None) or getattr(evento.organizador, "nome", None) or getattr(evento.organizador, "username", None) or str(evento.organizador)
-            email = getattr(evento.organizador, "email", "-")
+            nome = getattr(r, "nome_titular", "") or getattr(evento.organizador, "nome_organizador", None) or getattr(evento.organizador, "nome", None) or getattr(evento.organizador, "username", None) or str(evento.organizador)
+            email = getattr(r, "email", "") or getattr(evento.organizador, "email", "") or "-"
             prezo = "0 €"
         else:
             nome = getattr(r, "nome_titular", "") or "-"
@@ -630,6 +637,23 @@ def xerar_pdf_listado(evento, reservas):
     doc.build([Spacer(1, header_height), table], onFirstPage=draw_first_page, onLaterPages=draw_footer)
     buffer.seek(0)
     return buffer
+
+def _debuxar_marca_auga(p, width, height, texto, cor, font_size=48):
+    p.saveState()
+    p.setFont("Helvetica-Bold", font_size)
+    p.setFillColorRGB(*cor)
+    p.setStrokeColorRGB(*cor)
+    try:
+        p.setFillAlpha(0.18)
+        p.setStrokeAlpha(0.18)
+    except AttributeError:
+        pass
+    p.setLineWidth(1)
+    p.translate(width / 2, height / 2)
+    p.rotate(45)
+    p.drawCentredString(0, 0, texto)
+    p.restoreState()
+
 
 def xerar_pdf_entrada(reserva, evento, tipo_pdf="entrada"):
     print(f"[DEBUG] xerar_pdf_entrada called for reserva id: {getattr(reserva, 'id', None)}, evento id: {getattr(evento, 'id', None)}, tipo_pdf: {tipo_pdf}")
@@ -715,36 +739,21 @@ def xerar_pdf_entrada(reserva, evento, tipo_pdf="entrada"):
     show_pagado = is_paga_en_pagina
 
     if is_invitacion or is_de_balde or show_non_pagado or show_pagado:
-        p.saveState()
-        p.setFont("Helvetica-Bold", 48)
         if is_invitacion:
-            p.setFillColorRGB(0.1, 0.35, 0.65)
-            p.setStrokeColorRGB(0.1, 0.35, 0.65)
+            cor = (0.1, 0.35, 0.65)
         elif is_de_balde:
-            p.setFillColorRGB(0.15, 0.55, 0.55)
-            p.setStrokeColorRGB(0.15, 0.55, 0.55)
+            cor = (0.15, 0.55, 0.55)
         elif show_pagado:
-            p.setFillColorRGB(0.15, 0.55, 0.15)
-            p.setStrokeColorRGB(0.15, 0.55, 0.15)
+            cor = (0.15, 0.55, 0.15)
         else:
-            p.setFillColorRGB(0.65, 0.1, 0.1)
-            p.setStrokeColorRGB(0.65, 0.1, 0.1)
-        try:
-            p.setFillAlpha(0.18)
-            p.setStrokeAlpha(0.18)
-        except AttributeError:
-            pass
-        p.setLineWidth(1)
-        p.translate(width / 2, height / 2)
-        p.rotate(45)
+            cor = (0.65, 0.1, 0.1)
         if is_invitacion:
             watermark_text = "Invitación"
         elif is_de_balde:
             watermark_text = "De Balde"
         else:
             watermark_text = "Pagado" if show_pagado else "Non Pagado"
-        p.drawCentredString(0, 0, watermark_text)
-        p.restoreState()
+        _debuxar_marca_auga(p, width, height, watermark_text, cor)
 
     # Reducir marxe superior para subir o texto
     y = height - 24  # Máis preto do header
@@ -1159,6 +1168,8 @@ def xerar_pdf_factura(evento, organizador, comision, comision_iva, numero_factur
     p = canvas.Canvas(buffer, pagesize=A4)
     width, height = A4
 
+    _debuxar_marca_auga(p, width, height, "Pagada", (0.1, 0.35, 0.65), font_size=80)
+
     y = height - 60
 
     # ======================
@@ -1174,7 +1185,14 @@ def xerar_pdf_factura(evento, organizador, comision, comision_iva, numero_factur
     )
 
     if os.path.exists(logo_path):
-        p.drawInlineImage(logo_path, 10, height - 75, width=100, height=60)
+        from PIL import Image
+        logo_img = Image.open(logo_path).convert("RGBA")
+        logo_bg = Image.new("RGBA", logo_img.size, (255, 255, 255, 255))
+        logo_bg.alpha_composite(logo_img)
+        logo_img = logo_bg.convert("RGB")
+        logo_h = 60
+        logo_w = logo_h * logo_img.width / logo_img.height
+        p.drawInlineImage(logo_img, 10, height - 75, width=logo_w, height=logo_h)
 
     # ======================
     # TÍTULO FACTURA
