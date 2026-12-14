@@ -252,18 +252,16 @@ def _actualizar_contadores_evento(evento):
         total=Sum('prezo_pvp')
     )['total'] or Decimal('0')
 
-    gastos_pct = evento.gastos_xestion or Decimal('0')
-    total_gastos_xestion = (total_dinheiro_recadado * gastos_pct / Decimal('100')) if gastos_pct else Decimal('0')
-    total_gastos_xestion_iva = total_gastos_xestion * Decimal('1.21')
-    total_a_pagar_ao_organizador = total_dinheiro_recadado - total_gastos_xestion_iva
+    evento.total_dinheiro_recadado = total_dinheiro_recadado
+    evento.actualizar_totais()
 
     Evento.objects.filter(id=evento.id).update(
         entradas_reservadas=entradas_reservadas,
         entradas_vendidas=entradas_vendidas,
         total_dinheiro_recadado=total_dinheiro_recadado,
-        total_gastos_xestion=total_gastos_xestion,
-        total_gastos_xestion_iva=total_gastos_xestion_iva,
-        total_a_pagar_ao_organizador=total_a_pagar_ao_organizador,
+        total_gastos_xestion=evento.total_gastos_xestion,
+        total_gastos_xestion_iva=evento.total_gastos_xestion_iva,
+        total_a_pagar_ao_organizador=evento.total_a_pagar_ao_organizador,
     )
     evento.entradas_reservadas = entradas_reservadas
     evento.entradas_vendidas = entradas_vendidas

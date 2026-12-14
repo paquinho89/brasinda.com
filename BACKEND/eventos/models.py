@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from datetime import timedelta
+from decimal import Decimal
 
 User = get_user_model()
 # Create your models here.
@@ -124,12 +125,24 @@ class Evento(models.Model):
     evento_envio_email_agradecemento_cobro = models.BooleanField(default=False)
     evento_cobrado = models.BooleanField(default=False)
 
-    def save(self, *args, **kwargs):
-        from decimal import Decimal
-        self.total_dinheiro_recadado = self.prezo_venta * self.entradas_vendidas if self.prezo_venta and self.entradas_vendidas else 0
-        self.total_gastos_xestion = (self.prezo_recibe_organizador*self.gastos_xestion/Decimal('100.0'))*self.entradas_vendidas if self.gastos_xestion else 0
-        self.total_gastos_xestion_iva = (self.prezo_venta-self.prezo_recibe_organizador)*self.entradas_vendidas if self.total_gastos_xestion else 0
+    def actualizar_totais(self):
+        self.total_dinheiro_recadado = Decimal(str(self.total_dinheiro_recadado or 0))
+        porcentaxe = Decimal(str(self.gastos_xestion or 0))
+        self.total_gastos_xestion = self.total_dinheiro_recadado * porcentaxe / Decimal('100')
+        self.total_gastos_xestion_iva = self.total_gastos_xestion * Decimal('1.21')
         self.total_a_pagar_ao_organizador = self.total_dinheiro_recadado - self.total_gastos_xestion_iva
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        totais = {'total_gastos_xestion', 'total_gastos_xestion_iva', 'total_a_pagar_ao_organizador'}
+        if update_fields is not None:
+            update_fields = set(update_fields)
+        if update_fields is None or update_fields & (totais | {'total_dinheiro_recadado', 'gastos_xestion'}):
+            self.actualizar_totais()
+            if update_fields is not None:
+                update_fields |= totais
+        if update_fields is not None:
+            kwargs['update_fields'] = update_fields
         if self.data_evento_inicio is None and self.data_evento is not None:
             self.data_evento_inicio = self.data_evento
         if self.data_evento is None and self.data_evento_inicio is not None:

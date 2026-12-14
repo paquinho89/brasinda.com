@@ -22,6 +22,66 @@ from .serializers import EventoSerializer
 from .utils_pdf import xerar_pdf_contrato, xerar_pdf_entrada, xerar_pdf_factura
 
 
+class TotaisEventoTests(TestCase):
+    def setUp(self):
+        organizador = get_user_model().objects.create_user(
+            username="totais-org", email="totais@example.com", password="test"
+        )
+        self.evento = Evento.objects.create(
+            organizador=organizador,
+            tipo_evento="Concerto",
+            nome_evento="Evento",
+            descripcion_evento="Descrición",
+            data_evento=timezone.now() + timedelta(days=30),
+            prezo_recibe_organizador=Decimal("10.00"),
+            prezo_venta=Decimal("12.00"),
+            gastos_xestion=Decimal("5.00"),
+        )
+
+    def test_confirmed_sales_totals_survive_event_save(self):
+        from .views import _actualizar_contadores_evento
+
+        for zona, prezo, estado, tipo in (
+            ("a", "80.00", ReservaButaca.ESTADO_CONFIRMADO, ReservaButaca.TIPO_RESERVA_VENTA),
+            ("b", "120.00", ReservaButaca.ESTADO_CONFIRMADO, ReservaButaca.TIPO_RESERVA_VENTA),
+            ("c", "100.00", ReservaButaca.ESTADO_TEMPORAL, ReservaButaca.TIPO_RESERVA_VENTA),
+            ("d", "100.00", ReservaButaca.ESTADO_CONFIRMADO, ReservaButaca.TIPO_RESERVA_INVITACION),
+        ):
+            ReservaButaca.objects.create(
+                evento=self.evento, zona=zona, prezo_pvp=Decimal(prezo), estado=estado,
+                tipo_reserva=tipo,
+            )
+        _actualizar_contadores_evento(self.evento)
+        self.evento.save()
+        self.evento.refresh_from_db()
+        self.assertEqual(self.evento.total_dinheiro_recadado, Decimal("200.00"))
+        self.assertEqual(self.evento.total_gastos_xestion, Decimal("10.00"))
+        self.assertEqual(self.evento.total_gastos_xestion_iva, Decimal("12.10"))
+        self.assertEqual(self.evento.total_a_pagar_ao_organizador, Decimal("187.90"))
+
+    def test_changing_fee_recalculates_totals_even_with_update_fields(self):
+        Evento.objects.filter(pk=self.evento.pk).update(total_dinheiro_recadado=Decimal("200.00"))
+        self.evento.refresh_from_db()
+        self.evento.gastos_xestion = Decimal("8.00")
+        self.evento.save(update_fields=["gastos_xestion"])
+        self.evento.refresh_from_db()
+        self.assertEqual(self.evento.total_dinheiro_recadado, Decimal("200.00"))
+        self.assertEqual(self.evento.total_gastos_xestion, Decimal("16.00"))
+        self.assertEqual(self.evento.total_gastos_xestion_iva, Decimal("19.36"))
+        self.assertEqual(self.evento.total_a_pagar_ao_organizador, Decimal("180.64"))
+
+    def test_zero_fee_and_missing_ticket_prices(self):
+        self.evento.prezo_venta = None
+        self.evento.prezo_recibe_organizador = None
+        self.evento.total_dinheiro_recadado = Decimal("200.00")
+        self.evento.gastos_xestion = Decimal("0.00")
+        self.evento.save()
+        self.evento.refresh_from_db()
+        self.assertEqual(self.evento.total_gastos_xestion, Decimal("0.00"))
+        self.assertEqual(self.evento.total_gastos_xestion_iva, Decimal("0.00"))
+        self.assertEqual(self.evento.total_a_pagar_ao_organizador, Decimal("200.00"))
+
+
 class RecordatorioCompraTests(TestCase):
     def setUp(self):
         organizador = get_user_model().objects.create_user(
