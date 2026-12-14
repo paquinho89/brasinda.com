@@ -42,8 +42,9 @@ Variables mínimas recomendadas:
 
 Para a sesión, o navegador debe acceder á API no mesmo dominio do frontend,
 baixo `/api/backend/`. En Vercel, `CLIENT/vercel.json` xa dirixe esta ruta a
-`https://brasindacom-production.up.railway.app/`. O proxecto de Vercel debe usar
-`CLIENT` como Root Directory para aplicar ese ficheiro; despois de cambiar a
+`https://brasindacom-production.up.railway.app/`. Hai tamén unha configuración
+equivalente no `vercel.json` da raíz para proxectos de Vercel cuxo Root Directory
+sexa a raíz do repositorio; mantén ambas sincronizadas. Despois de cambiar a
 configuración cómpre facer un novo deploy. Noutros despregamentos configura
 un proxy equivalente que elimine o prefixo `/api/backend`, conserve as cookies
 `Set-Cookie` e reenvíe os encabezados HTTPS ao backend. O comando de preview
@@ -76,7 +77,8 @@ unha vez por minuto.
 1. Abre a URL do backend e comproba que responde (por exemplo, algún endpoint público).
 2. Abre `https://<frontend>/api/backend/organizador/auth/csrf/` e comproba que
    devolve JSON cun campo `csrf_token`, non o HTML da aplicación. Se devolve
-   HTML, revisa o Root Directory e as regras de rewrite de Vercel.
+   HTML, revisa o Root Directory e as regras de routing do proxecto en Vercel:
+   as regras configuradas no panel poden ter prioridade sobre as do deploy.
 3. Abre a URL do frontend e comproba:
    - login/creación de conta
    - listaxe de eventos
