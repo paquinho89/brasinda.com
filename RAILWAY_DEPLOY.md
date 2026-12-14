@@ -42,7 +42,9 @@ Variables mínimas recomendadas:
 
 Para a sesión, o navegador debe acceder á API no mesmo dominio do frontend,
 baixo `/api/backend/`. En Vercel, `CLIENT/vercel.json` xa dirixe esta ruta a
-`https://indacom-production.up.railway.app/`. Noutros despregamentos configura
+`https://brasindacom-production.up.railway.app/`. O proxecto de Vercel debe usar
+`CLIENT` como Root Directory para aplicar ese ficheiro; despois de cambiar a
+configuración cómpre facer un novo deploy. Noutros despregamentos configura
 un proxy equivalente que elimine o prefixo `/api/backend`, conserve as cookies
 `Set-Cookie` e reenvíe os encabezados HTTPS ao backend. O comando de preview
 de Vite non substitúe ese proxy en produción.
@@ -72,11 +74,14 @@ O código caduca aos dez minutos, permite cinco intentos e só se pode reenviar
 unha vez por minuto.
 
 1. Abre a URL do backend e comproba que responde (por exemplo, algún endpoint público).
-2. Abre a URL do frontend e comproba:
+2. Abre `https://<frontend>/api/backend/organizador/auth/csrf/` e comproba que
+   devolve JSON cun campo `csrf_token`, non o HTML da aplicación. Se devolve
+   HTML, revisa o Root Directory e as regras de rewrite de Vercel.
+3. Abre a URL do frontend e comproba:
    - login/creación de conta
    - listaxe de eventos
    - reserva de entrada
-3. Revisa os logs de ambos servizos en Railway para detectar CORS/CSRF.
+4. Revisa os logs de ambos servizos en Railway para detectar CORS/CSRF.
 
 ## 5) Se aparece 403 CSRF
 
