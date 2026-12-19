@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 from datetime import datetime, timedelta
@@ -101,6 +102,39 @@ class TotaisEventoTests(TestCase):
 
         html = send_email.call_args.args[0]["html"].replace(",", ".")
         self.assertIn(">187.90 €</span>", html)
+
+    def test_admin_thank_you_action_generates_invoice_with_organizer_surname(self):
+        organizador = self.evento.organizador
+        organizador.nome_organizador = "Maria"
+        organizador.apelidos_organizador = "Garcia Lopez"
+        organizador.nif_cif = "12345678A"
+        organizador.enderezo_fiscal = "Rua Principal"
+        organizador.is_staff = True
+        organizador.is_superuser = True
+        organizador.save()
+        self.evento.tipo_gestion_entrada = Evento.TIPO_ENTRADA_PAGINA
+        self.evento.codigo_factura = "BRA-TEST"
+        self.evento.save()
+        self.client.force_login(organizador)
+
+        with tempfile.TemporaryDirectory() as media_root, override_settings(
+            MEDIA_ROOT=media_root,
+            DEFAULT_FILE_STORAGE="django.core.files.storage.FileSystemStorage",
+        ), patch("eventos.admin.resend.Emails.send") as send_email:
+            response = self.client.post(reverse("admin:eventos_evento_changelist"), {
+                "action": "enviar_email_agradecemento",
+                "_selected_action": [self.evento.pk],
+            })
+            self.assertEqual(response.status_code, 302)
+            self.evento.refresh_from_db()
+            self.assertTrue(self.evento.evento_envio_email_agradecemento_cobro)
+            with self.evento.factura_pdf.open("rb") as saved_pdf:
+                pdf_bytes = saved_pdf.read()
+            attachment = send_email.call_args.args[0]["attachments"][0]
+            self.assertEqual(base64.b64decode(attachment["content"]), pdf_bytes)
+            text = PdfReader(BytesIO(pdf_bytes)).pages[0].extract_text()
+            for value in ("Maria", "Garcia Lopez", "12345678A", "Rua Principal"):
+                self.assertIn(value, text)
 
 
 class RecordatorioCompraTests(TestCase):
@@ -727,7 +761,7 @@ class NumerosEntradaTests(TestCase):
 class PdfFacturaTests(TestCase):
     def test_paid_watermark_matches_invitation_style(self):
         evento = SimpleNamespace(nome_evento="Evento")
-        organizador = SimpleNamespace(nome="Organizador", nif="123", enderezo="Enderezo")
+        organizador = SimpleNamespace(nome="Organizador", apelidos="Apelidos", nif="123", enderezo="Enderezo")
         pdf = xerar_pdf_factura(evento, organizador, 10.0, 12.1, "FAC-1")
         reader = PdfReader(pdf)
         self.assertEqual(len(reader.pages), 1)

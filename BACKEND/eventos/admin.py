@@ -57,6 +57,7 @@ def enviar_email_agradecemento(modeladmin, request, queryset):
 			org = getattr(evento, 'organizador', None)
 			class OrgAdapter:
 				nome = getattr(org, 'nome_organizador', '') or ''
+				apelidos = getattr(org, 'apelidos_organizador', '') or ''
 				nif = getattr(org, 'nif_cif', '') or ''
 				enderezo = getattr(org, 'enderezo_fiscal', '') or ''
 			comision = float(gastos_xestion) if gastos_xestion is not None else 0.0
