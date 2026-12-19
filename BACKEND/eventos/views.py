@@ -31,7 +31,7 @@ def descargar_pdf_listado(request, evento_id):
     Xera e devolve un PDF co listado de entradas/invitacións do evento.
     """
     evento = get_object_or_404(Evento, id=evento_id, organizador=request.user)
-    reservas = ReservaButaca.objects.filter(evento=evento, estado=ReservaButaca.ESTADO_CONFIRMADO).order_by('zona', 'fila', 'butaca', 'id')
+    reservas = ReservaButaca.objects.filter(evento=evento, estado=ReservaButaca.ESTADO_CONFIRMADO).order_by('numero_entrada')
     buffer = xerar_pdf_listado(evento, reservas)
     response = HttpResponse(buffer, content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename=listado_evento_{evento_id}.pdf'
@@ -975,15 +975,13 @@ def invitacions_sen_plano(request, evento_id):
             )
         novas_objs = []
         if novas:
-            ReservaButaca.objects.bulk_create(novas)
-            # Asignar codigo_validacion a cada reserva creada
-            novas_objs = ReservaButaca.objects.filter(evento=evento, zona="sen-plano").order_by('-id')[:cantidade]
-            novas_objs = list(novas_objs)[::-1]  # manter orde de creación
-            for reserva in novas_objs:
+            for reserva in novas:
+                reserva.save()
                 if not reserva.codigo_validacion:
                     letras = ''.join(random.choices(string.ascii_uppercase, k=3))
                     reserva.codigo_validacion = f"{reserva.id}-{letras}"
                     reserva.save(update_fields=["codigo_validacion"])
+            novas_objs = novas
 
         _actualizar_contadores_evento(evento)
         # Gardar suscripción á newsletter se se proporcionou email
@@ -1038,6 +1036,7 @@ def listado_invitacions(request, evento_id):
     for r in reservas:
         data.append({
             "id": r.id,
+            "numero_entrada": r.numero_entrada,
             "zona": r.zona,
             "fila": r.fila,
             "butaca": r.butaca,

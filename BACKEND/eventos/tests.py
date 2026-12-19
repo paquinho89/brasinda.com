@@ -5,9 +5,12 @@ from decimal import Decimal
 from io import BytesIO
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
+from importlib import import_module
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.http import QueryDict
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -80,6 +83,24 @@ class TotaisEventoTests(TestCase):
         self.assertEqual(self.evento.total_gastos_xestion, Decimal("0.00"))
         self.assertEqual(self.evento.total_gastos_xestion_iva, Decimal("0.00"))
         self.assertEqual(self.evento.total_a_pagar_ao_organizador, Decimal("200.00"))
+
+    def test_thank_you_email_shows_amount_payable_to_organizer(self):
+        from .admin import enviar_email_agradecemento
+
+        self.evento.tipo_gestion_entrada = Evento.TIPO_ENTRADA_PAGINA
+        self.evento.total_dinheiro_recadado = Decimal("200.00")
+        self.evento.codigo_factura = "BRA-TEST"
+        self.evento.save()
+        self.evento.refresh_from_db()
+
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            with patch("eventos.admin.xerar_pdf_factura", return_value=BytesIO(b"pdf")), patch(
+                "eventos.admin.resend.Emails.send"
+            ) as send_email:
+                enviar_email_agradecemento(Mock(), Mock(), [self.evento])
+
+        html = send_email.call_args.args[0]["html"].replace(",", ".")
+        self.assertIn(">187.90 €</span>", html)
 
 
 class RecordatorioCompraTests(TestCase):
@@ -287,6 +308,7 @@ class PreguntasReservaTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         reservas = list(ReservaButaca.objects.filter(evento=self.evento).order_by("id"))
         self.assertEqual([reserva.nome_titular for reserva in reservas], ["Ane", "Brais"])
+        self.assertEqual([reserva.numero_entrada for reserva in reservas], [1, 2])
         self.assertEqual([reserva.email for reserva in reservas], ["ane@example.com", "brais@example.com"])
         self.assertEqual(
             [chamada.args[0] for chamada in enviar_email.call_args_list],
@@ -342,6 +364,7 @@ class PreguntasReservaTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         reserva.refresh_from_db()
         self.assertEqual(reserva.estado, ReservaButaca.ESTADO_CONFIRMADO)
+        self.assertEqual(reserva.numero_entrada, 1)
         self.assertEqual(reserva.resposta1, ["M", "XS"])
 
     def test_confirmation_keeps_original_answers_if_event_questions_change(self):
@@ -585,6 +608,120 @@ class PdfEntradaInvitacionTests(TestCase):
         self.assertNotIn("12.50", texto)
         self.assertNotIn("xestión", texto.lower())
         self.assertNotIn("Non debe aparecer", texto)
+
+
+class NumerosEntradaTests(TestCase):
+    def setUp(self):
+        self.organizador = get_user_model().objects.create_user(
+            username="numeros-org", email="numeros@example.com", password="test"
+        )
+        self.evento = Evento.objects.create(
+            organizador=self.organizador, tipo_evento="Concerto", nome_evento="Evento",
+            descripcion_evento="Descrición", data_evento=timezone.now() + timedelta(days=30),
+            localizacion="Teatro", entradas_venta=10,
+        )
+        self.client = APIClient()
+
+    def crear_reserva(self, **kwargs):
+        return ReservaButaca.objects.create(
+            evento=self.evento, zona="sen-plano", nome_titular="Asistente",
+            email="asistente@example.com", **kwargs,
+        )
+
+    def test_numbers_are_assigned_on_confirmation_and_never_reused(self):
+        temporal = self.crear_reserva(estado=ReservaButaca.ESTADO_TEMPORAL)
+        copia_temporal = ReservaButaca.objects.get(pk=temporal.pk)
+        primeira = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO)
+        self.assertIsNone(temporal.numero_entrada)
+        self.assertEqual(primeira.numero_entrada, 1)
+
+        temporal.estado = ReservaButaca.ESTADO_CONFIRMADO
+        temporal.save(update_fields=["estado"])
+        self.assertEqual(temporal.numero_entrada, 2)
+        temporal.refresh_from_db()
+        temporal.save()
+        self.assertEqual(temporal.numero_entrada, 2)
+        copia_temporal.estado = ReservaButaca.ESTADO_CONFIRMADO
+        copia_temporal.save(update_fields=["estado"])
+        self.assertEqual(copia_temporal.numero_entrada, 2)
+
+        primeira.delete()
+        seguinte = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO)
+        self.assertEqual(seguinte.numero_entrada, 3)
+
+        outro_evento = Evento.objects.create(
+            organizador=self.organizador, tipo_evento="Concerto", nome_evento="Outro",
+            descripcion_evento="Descrición", data_evento=timezone.now() + timedelta(days=30),
+        )
+        outra = ReservaButaca.objects.create(
+            evento=outro_evento, zona="sen-plano", estado=ReservaButaca.ESTADO_CONFIRMADO
+        )
+        self.assertEqual(outra.numero_entrada, 1)
+
+    def test_existing_confirmed_tickets_are_numbered_in_original_list_order(self):
+        dezaoito = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO, codigo_validacion="18-ABC")
+        dous = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO, codigo_validacion="2-ABC")
+        temporal = self.crear_reserva(estado=ReservaButaca.ESTADO_TEMPORAL)
+        ReservaButaca.objects.filter(evento=self.evento).update(numero_entrada=None)
+        self.evento.contador_entradas.delete()
+
+        migration = import_module("eventos.migrations.0058_contadorentradasevento_reservabutaca_numero_entrada_and_more")
+        migration.numerar_entradas_existentes(apps, SimpleNamespace(connection=connection))
+        dezaoito.refresh_from_db()
+        dous.refresh_from_db()
+        temporal.refresh_from_db()
+        self.assertEqual((dezaoito.numero_entrada, dous.numero_entrada), (1, 2))
+        self.assertIsNone(temporal.numero_entrada)
+        nova = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO)
+        self.assertEqual(nova.numero_entrada, 3)
+
+    def test_ticket_and_organizer_listing_use_same_persistent_number(self):
+        primeira = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO, codigo_validacion="Z-CODE")
+        segunda = self.crear_reserva(estado=ReservaButaca.ESTADO_CONFIRMADO, codigo_validacion="A-CODE")
+        primeira.delete()
+        self.client.force_authenticate(self.organizador)
+
+        response = self.client.get(reverse("listado_invitacions", args=[self.evento.id]))
+        self.assertEqual(response.data["invitacions"][0]["numero_entrada"], 2)
+        response = self.client.get(reverse("descargar_pdf_listado", args=[self.evento.id]))
+        texto = " ".join(PdfReader(BytesIO(response.content)).pages[0].extract_text().split())
+        self.assertIn("2 Asistente", texto)
+        pdf = xerar_pdf_entrada(segunda, self.evento)
+        self.assertIn("Entrada Nº 2", PdfReader(pdf).pages[0].extract_text())
+
+    def test_ticket_number_appears_in_single_multi_and_recovery_emails(self):
+        from .email_entradas import (
+            enviar_entrada_email, enviar_entrada_email_multi, enviar_entradas_recuperadas_email,
+        )
+
+        reserva = self.crear_reserva(
+            estado=ReservaButaca.ESTADO_CONFIRMADO,
+            tipo_reserva=ReservaButaca.TIPO_RESERVA_VENTA,
+            codigo_validacion="CODIGO",
+        )
+        outra = self.crear_reserva(
+            estado=ReservaButaca.ESTADO_CONFIRMADO,
+            tipo_reserva=ReservaButaca.TIPO_RESERVA_VENTA,
+            codigo_validacion="OUTRO",
+        )
+        with patch("eventos.email_entradas.resend.Emails.send") as send:
+            enviar_entrada_email("asistente@example.com", BytesIO(b"pdf"), self.evento, reserva)
+            self.assertIn("Número de entrada: 1", send.call_args.args[0]["html"])
+            enviar_entrada_email_multi(
+                "asistente@example.com", [(BytesIO(b"pdf"), reserva), (BytesIO(b"pdf"), outra)],
+                self.evento, [reserva, outra],
+            )
+            self.assertIn("Número de entrada: 1", send.call_args.args[0]["html"])
+            self.assertIn("Número de entrada: 2", send.call_args.args[0]["html"])
+            enviar_entradas_recuperadas_email(
+                "asistente@example.com",
+                {self.evento.id: {"evento": self.evento, "reservas": [reserva]}},
+                [(BytesIO(b"pdf"), self.evento.id, reserva.id)],
+            )
+            self.assertIn("Número de entrada: 1", send.call_args.args[0]["html"])
+            reserva.tipo_reserva = ReservaButaca.TIPO_RESERVA_INVITACION
+            enviar_entrada_email("asistente@example.com", BytesIO(b"pdf"), self.evento, reserva)
+            self.assertIn("Número de entrada: 1", send.call_args.args[0]["html"])
 
 
 class PdfFacturaTests(TestCase):

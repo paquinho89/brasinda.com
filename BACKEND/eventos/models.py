@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, router, transaction
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from datetime import timedelta
@@ -182,6 +182,11 @@ class ZonaPrezo(models.Model):
     def __str__(self):
         return f"{self.nome} ({self.prezo_venta} €) - {self.evento.nome_evento}"
 
+class ContadorEntradasEvento(models.Model):
+    evento = models.OneToOneField(Evento, on_delete=models.CASCADE, related_name="contador_entradas")
+    ultimo_numero = models.PositiveIntegerField(default=0)
+
+
 class ReservaButaca(models.Model):
     TIPO_RESERVA_INVITACION = 'invitacion'
     TIPO_RESERVA_VENTA = 'venta'
@@ -202,6 +207,7 @@ class ReservaButaca(models.Model):
     ]
     
     evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name="reservas_butacas")
+    numero_entrada = models.PositiveIntegerField(null=True, blank=True, editable=False)
     organizador = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reservas_butacas", null=True, blank=True)
     zona = models.CharField(max_length=20)
     fila = models.PositiveIntegerField(null=True, blank=True)
@@ -227,8 +233,39 @@ class ReservaButaca(models.Model):
     )
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["evento", "zona", "fila", "butaca"], name="unique_reserva_butaca")
+            models.UniqueConstraint(fields=["evento", "zona", "fila", "butaca"], name="unique_reserva_butaca"),
+            models.UniqueConstraint(fields=["evento", "numero_entrada"], name="unique_numero_entrada_evento"),
         ]
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get("update_fields")
+        if (
+            self.estado != self.ESTADO_CONFIRMADO
+            or self.numero_entrada is not None
+            or (update_fields is not None and "estado" not in update_fields)
+        ):
+            return super().save(*args, **kwargs)
+
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            Evento.objects.using(using).select_for_update().get(pk=self.evento_id)
+            if self.pk:
+                numero_existente = (
+                    type(self).objects.using(using).select_for_update()
+                    .filter(pk=self.pk).values_list("numero_entrada", flat=True).first()
+                )
+                if numero_existente is not None:
+                    self.numero_entrada = numero_existente
+            if self.numero_entrada is None:
+                contador, _ = ContadorEntradasEvento.objects.using(using).get_or_create(
+                    evento_id=self.evento_id
+                )
+                contador.ultimo_numero += 1
+                contador.save(using=using, update_fields=["ultimo_numero"])
+                self.numero_entrada = contador.ultimo_numero
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"numero_entrada"}
+            return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.evento_id} {self.zona} fila {self.fila} butaca {self.butaca}"

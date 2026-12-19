@@ -14,6 +14,7 @@ import { FaArrowLeft, FaTrash, FaEdit, FaTimes, FaEnvelope, FaPrint, FaCheckCirc
 
 interface InvitacionData {
   id: number;
+  numero_entrada: number | null;
   zona: string;
   fila: number | null;
   butaca: number | null;
@@ -348,13 +349,7 @@ export default function ListadoEntradas() {
       }
     })
     .slice() // copy to avoid mutating state
-    .sort((a, b) => {
-      const codeA = (a.codigo_validacion || '').toLowerCase();
-      const codeB = (b.codigo_validacion || '').toLowerCase();
-      if (codeA < codeB) return -1;
-      if (codeA > codeB) return 1;
-      return 0;
-    });
+    .sort((a, b) => (a.numero_entrada ?? Infinity) - (b.numero_entrada ?? Infinity));
 
   const zonasDisponibles = Array.from(new Set(invitacionsConfirmadas.map((e) => e.zona)));
   
@@ -588,9 +583,9 @@ export default function ListadoEntradas() {
                     </thead>
                     <tbody>
                       {invitacionsFiltradas.length > 0 ? (
-                        invitacionsFiltradas.map((invitacion, index) => (
+                        invitacionsFiltradas.map((invitacion) => (
                           <tr key={invitacion.id}>
-                            <td>{index + 1}</td>
+                            <td>{invitacion.numero_entrada ?? "-"}</td>
                             {esSinPlano ? (
                               <>
                                 <td>

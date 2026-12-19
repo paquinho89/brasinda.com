@@ -573,7 +573,8 @@ def xerar_pdf_listado(evento, reservas):
     if hai_respostas:
         headers.append("Respostas")
     data = [[Paragraph(h, head) for h in headers]]
-    for numero, r in enumerate(reservas, start=1):
+    for r in reservas:
+        numero = r.numero_entrada if r.numero_entrada is not None else "-"
         zona = getattr(r, "zona", "") or "-"
         fila = getattr(r, "fila", "") or "-"
         butaca = getattr(r, "butaca", "") or "-"
@@ -704,6 +705,9 @@ def xerar_pdf_entrada(reserva, evento, tipo_pdf="entrada"):
         p.setFont("Helvetica", 8)
         p.setFillColorRGB(0.2, 0.2, 0.2)
         p.drawCentredString(width/2, height - 22, email_header)
+    if reserva.numero_entrada is not None:
+        p.setFont("Helvetica-Bold", 9)
+        p.drawRightString(width - 18, height - 40, f"Entrada Nº {reserva.numero_entrada}")
     # Texto brasinda.com na marxe dereita, centrado verticalmente e rotado 90 grados
     p.saveState()
     p.setFont("Helvetica", 8)
@@ -1216,7 +1220,7 @@ def xerar_pdf_factura(evento, organizador, comision, comision_iva, numero_factur
     y -= 15
 
     p.setFont("Helvetica", 10)
-    p.drawString(40, y, "Nome: Brasinda - Eventos")
+    p.drawString(40, y, "Nome: Francisco Álvarez González (Brasinda - Eventos)")
     y -= 15
     p.drawString(40, y, "NIF: 34628886V")
     y -= 15
@@ -1232,6 +1236,8 @@ def xerar_pdf_factura(evento, organizador, comision, comision_iva, numero_factur
 
     p.setFont("Helvetica", 10)
     p.drawString(40, y, f"Nome: {organizador.nome}")
+    y -= 15
+    p.drawString(40, y, f"Apelidos: {organizador.apelidos}")
     y -= 15
     p.drawString(40, y, f"NIF: {organizador.nif}")
     y -= 15

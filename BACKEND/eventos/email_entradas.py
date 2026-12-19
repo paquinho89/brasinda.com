@@ -121,6 +121,7 @@ def enviar_entrada_email_multi(email, pdf_buffers, evento, reservas):
         qr_base64 = base64.b64encode(qr_buffer.getvalue()).decode("utf-8")
         reservas_info.append({
             'codigo_validacion': reserva.codigo_validacion,
+            'numero_entrada': reserva.numero_entrada,
             'nome_titular': reserva.nome_titular,
             'qr_img': f"data:image/png;base64,{qr_base64}",
         })
@@ -191,6 +192,7 @@ def enviar_entrada_email(email, pdf_buffer, evento, reserva):
                 'lugar_evento': evento.localizacion,
                 'reservas': [{
                     'codigo_validacion': getattr(reserva, 'codigo_validacion', None),
+                    'numero_entrada': reserva.numero_entrada,
                     'nome_titular': getattr(reserva, 'nome_titular', None),
                     'qr_img': qr_img_src,
                 }],
@@ -253,6 +255,7 @@ def enviar_entradas_recuperadas_email(email, reservas_por_evento_data, pdf_buffe
             
             reservas_info.append({
                 'codigo_validacion': reserva.codigo_validacion,
+                'numero_entrada': reserva.numero_entrada,
                 'nome_titular': reserva.nome_titular,
                 'qr_img': qr_img_src,
             })

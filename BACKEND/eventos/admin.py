@@ -40,7 +40,7 @@ def enviar_email_agradecemento(modeladmin, request, queryset):
 					'data_evento': data_completa,
 					'lugar_evento': evento.localizacion,
 					'tipo_gestion_entrada': evento.tipo_gestion_entrada,
-					'importe_vendido': gastos_xestion,
+					'total_a_pagar_ao_organizador': evento.total_a_pagar_ao_organizador,
 					'url_cobro': url_cobro,
 					'entradas_vendidas': entradas_vendidas,
 					'entradas_reservadas': entradas_reservadas,
@@ -214,6 +214,7 @@ enviar_recordatorio_compra.short_description = "📧 Enviar recordatorio para co
 class ReservaButacaAdmin(admin.ModelAdmin):
 	list_display = (
 		"id",
+		"numero_entrada",
 		"evento",
 		"tipo_reserva",
 		"email",
