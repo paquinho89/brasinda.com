@@ -53,6 +53,12 @@
   color: #222222;
 }
 
+.pregunta-btn-secundario:hover {
+  background-color: #6c757d;
+  border-color: #6c757d;
+  color: #ffffff;
+}
+
 /* Active / Click */
 .boton-avance:active,
 .boton-avance:focus-visible {

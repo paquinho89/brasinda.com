@@ -40,6 +40,9 @@ const InfoPagamento_teu: React.FC<InfoPagamentoProps> = ({ amountTotal }) => {
   const navigate = useNavigate();
   const stripe = useStripe();
   const elements = useElements();
+  const [pantallaPequena, setPantallaPequena] = useState(() =>
+    window.matchMedia("(max-width: 768px)").matches
+  );
   // Recoller o importeTotal e prezoEvento do state se veñen do paso anterior
   const navigationState = window.history.state?.usr || {};
   // const { token } = useAuth();
@@ -59,6 +62,14 @@ const InfoPagamento_teu: React.FC<InfoPagamentoProps> = ({ amountTotal }) => {
   const [timeRemaining, setTimeRemaining] = useState(10 * 60);
   const [showTimeoutModal, setShowTimeoutModal] = useState(false);
   const [loadingEvento, setLoadingEvento] = useState(true);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 768px)");
+    const actualizarPantalla = (event: MediaQueryListEvent) => setPantallaPequena(event.matches);
+
+    mediaQuery.addEventListener("change", actualizarPantalla);
+    return () => mediaQuery.removeEventListener("change", actualizarPantalla);
+  }, []);
 
   // const authToken = token ?? localStorage.getItem("access_token");
 
@@ -555,6 +566,9 @@ const InfoPagamento_teu: React.FC<InfoPagamentoProps> = ({ amountTotal }) => {
                   <div style={{ padding: "12px 14px" }}>
                     <PaymentElement
                       options={{
+                        layout: pantallaPequena
+                          ? { type: "accordion", defaultCollapsed: false, radios: true, spacedAccordionItems: true }
+                          : "auto",
                         // "auto": Stripe mostra o campo dentro do elemento só cando o
                         // método de pago o require (Multibanco/Bizum: nome e teléfono).
                         // "never": non o recolle Stripe; pásase manualmente en confirmParams.

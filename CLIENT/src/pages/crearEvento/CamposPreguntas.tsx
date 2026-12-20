@@ -72,7 +72,7 @@ export default function CamposPreguntas<T extends PreguntasForm>({ evento, setEv
         const tipoKey = `tipoResposta${numero}` as const;
         return (
           <fieldset key={numero} className="mb-4">
-            <Form.Label htmlFor={preguntaKey}>Pregunta {numero}</Form.Label>
+            <Form.Label htmlFor={preguntaKey} className="fw-bold">Pregunta {numero}</Form.Label>
             <Form.Control id={preguntaKey} value={evento[preguntaKey]} onChange={e => setEvento(prev => ({ ...prev, [preguntaKey]: e.target.value }))} placeholder="Escriba a súa pregunta" />
             <Form.Check
               className="mt-2"
@@ -87,7 +87,7 @@ export default function CamposPreguntas<T extends PreguntasForm>({ evento, setEv
               type="radio"
               id={`${tipoKey}-opciones`}
               name={tipoKey}
-              label="Indicar as respostas a seleccionar polos asistentes"
+              label="Resposta pechada (selecciona as opcións)"
               checked={evento[tipoKey] === "opciones"}
               onChange={() => setEvento(prev => ({ ...prev, [tipoKey]: "opciones" }))}
             />
@@ -114,14 +114,14 @@ export default function CamposPreguntas<T extends PreguntasForm>({ evento, setEv
                   )}
                 </div>
               ))}
-              <Button variant="outline-secondary" type="button" className="mt-2 ms-2"
+              <Button variant="outline-secondary" type="button" className="boton-avance pregunta-btn-secundario mt-2 ms-2"
                 onClick={() => setEvento(prev => ({ ...prev, [respostaKey]: [...prev[respostaKey], ""] }))}>
                 + Engadir resposta
               </Button>
             </>}
             {numero === 2 && (
               <div className="mt-3">
-                <Button variant="outline-secondary" type="button" onClick={() => {
+                <Button variant="outline-secondary" type="button" className="boton-avance pregunta-btn-secundario" onClick={() => {
                   setEvento(prev => ({
                     ...prev,
                     mostrarPregunta2: false,
@@ -139,7 +139,7 @@ export default function CamposPreguntas<T extends PreguntasForm>({ evento, setEv
         );
       })}
       {!evento.mostrarPregunta2 && (
-        <Button variant="outline-secondary" type="button" className="mb-4"
+        <Button variant="outline-secondary" type="button" className="boton-avance mb-4"
           onClick={() => setEvento(prev => ({ ...prev, mostrarPregunta2: true }))}>
           Engadir Pregunta 2
         </Button>

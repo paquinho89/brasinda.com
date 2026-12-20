@@ -24,7 +24,7 @@ export default function Preguntas() {
       <Card className="shadow-sm" style={{ maxWidth: "600px", width: "100%" }}>
         <Card.Body className="p-4">
           <h3 className="text-center mb-2">Queres preguntarlle algo ao asistente?</h3>
-          <p className="text-muted text-center">Opcional: engade ata dúas preguntas.</p>
+          <p className="text-muted text-center">Este paso é opcional (A pregunta será formulada no momento da reserva)</p>
           <CamposPreguntas evento={evento} setEvento={setEvento} onRemoveQuestion={() => setError("")} />
           {error && <div role="alert" className="alert alert-danger">{error}</div>}
           <div className="d-flex justify-content-between mt-4">

@@ -109,7 +109,7 @@ export default function Fecha() {
           <Form>
             {/* Data */}
             <Form.Group className="mb-3">
-              <Form.Label>Data</Form.Label>
+              <Form.Label><strong>Data</strong></Form.Label>
               <div>
                 <DatePicker
                   selected={fecha}
@@ -136,7 +136,7 @@ export default function Fecha() {
               <div className="d-flex gap-3">
                 {/* Columna Hora */}
                 <div className="flex-fill" style={{ position: "relative" }}>
-                  <Form.Label>Hora Inicio</Form.Label>
+                  <Form.Label><strong>Hora Inicio</strong></Form.Label>
                   <div
                     className="form-control"
                     style={{ cursor: "pointer", userSelect: "none" }}
@@ -178,7 +178,7 @@ export default function Fecha() {
                 </div>
                 {/* Columna Minutos */}
                 <div className="flex-fill" style={{ position: "relative" }}>
-                  <Form.Label>Minutos</Form.Label>
+                  <Form.Label><strong>Minutos</strong></Form.Label>
                   <div
                     className="form-control"
                     style={{ cursor: "pointer", userSelect: "none" }}
@@ -227,7 +227,7 @@ export default function Fecha() {
               <div className="d-flex gap-3">
                 {/* Columna Hora */}
                 <div className="flex-fill" style={{ position: "relative" }}>
-                  <Form.Label>Hora Fin</Form.Label>
+                  <Form.Label><strong>Hora Fin</strong></Form.Label>
                   <div
                     className="form-control"
                     style={{ cursor: "pointer", userSelect: "none" }}
@@ -269,7 +269,7 @@ export default function Fecha() {
                 </div>
                 {/* Columna Minutos */}
                 <div className="flex-fill" style={{ position: "relative" }}>
-                  <Form.Label>Minutos</Form.Label>
+                  <Form.Label><strong>Minutos</strong></Form.Label>
                   <div
                     className="form-control"
                     style={{ cursor: "pointer", userSelect: "none" }}

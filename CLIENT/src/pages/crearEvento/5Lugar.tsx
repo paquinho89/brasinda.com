@@ -190,7 +190,7 @@ const LugarPaso: React.FC = () => {
               htmlFor="place-select"
               className="form-label"
             >
-              Tipo de lugar
+              <strong>Tipo de lugar</strong>
             </label>
 
             <select
@@ -226,7 +226,7 @@ const LugarPaso: React.FC = () => {
 
           {/* AUTOCOMPLETE + NOTA */}
           <div className="mb-4">
-            <label className="form-label">Buscar lugar</label>
+            <label className="form-label"><strong>Buscar lugar</strong></label>
             <div
               ref={containerRef}
               style={{ width: "100%", position: "relative", zIndex: 1000 }}
