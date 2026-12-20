@@ -276,7 +276,7 @@ class PreguntasReservaTests(TestCase):
         self.evento.save()
         for name, payload in (
             ("invitacions_sen_plano", {"cantidade": 2}),
-            ("reservar_entradas", {"zona": "central", "entradas": [{"row": 1, "seat": 1}]}),
+            ("reservar_entradas", {"zona": "central", "entradas": [{"row": 1, "seat": 1}, {"row": 1, "seat": 2}]}),
         ):
             payload.update({"resposta1": ["  Unha resposta libre  "], "resposta2": ["A", "B"]})
             response = self.client.generic(
@@ -287,11 +287,14 @@ class PreguntasReservaTests(TestCase):
             self.assertEqual(response.status_code, 200, response.data)
 
         reservas = ReservaButaca.objects.filter(evento=self.evento)
-        self.assertEqual(reservas.count(), 3)
+        self.assertEqual(reservas.count(), 4)
         for reserva in reservas:
             self.assertEqual(reserva.pregunta1, self.evento.pregunta1)
             self.assertEqual(reserva.resposta1, ["Unha resposta libre"])
-            self.assertEqual(reserva.resposta2, ["A", "B"])
+        self.assertEqual(
+            list(reservas.order_by("id").values_list("resposta2", flat=True)),
+            [["A"], ["B"], ["A"], ["B"]],
+        )
 
     def test_free_response_requires_one_nonblank_text(self):
         self.evento.resposta1 = []
@@ -304,26 +307,26 @@ class PreguntasReservaTests(TestCase):
             self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(ReservaButaca.objects.exists())
 
-    def test_sen_plano_saves_multiple_choices_for_all_tickets_and_lists_them(self):
+    def test_sen_plano_saves_one_choice_per_ticket_and_lists_them(self):
         response = self.client.put(
             reverse("invitacions_sen_plano", args=[self.evento.id]),
-            {"cantidade": 2, "email": "buyer@example.com", "nome_xeral": "Comprador",
-             "resposta1": ["XL", "S"], "resposta2": ["B"]},
+            {"cantidade": 5, "email": "buyer@example.com", "nome_xeral": "Comprador",
+             "resposta1": ["XL", "S", "S", "M", "XS"], "resposta2": ["B", "B", "A", "A", "B"]},
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.data)
-        reservas = list(ReservaButaca.objects.filter(evento=self.evento))
-        self.assertEqual(len(reservas), 2)
-        for reserva in reservas:
+        reservas = list(ReservaButaca.objects.filter(evento=self.evento).order_by("id"))
+        self.assertEqual(len(reservas), 5)
+        for reserva, resposta, resposta2 in zip(reservas, ("XL", "S", "S", "M", "XS"), ("B", "B", "A", "A", "B")):
             self.assertEqual(reserva.pregunta1, "Que talla precisas?")
-            self.assertEqual(reserva.resposta1, ["XL", "S"])
-            self.assertEqual(reserva.resposta2, ["B"])
+            self.assertEqual(reserva.resposta1, [resposta])
+            self.assertEqual(reserva.resposta2, [resposta2])
             self.assertEqual(reserva.estado, ReservaButaca.ESTADO_TEMPORAL)
 
         self.client.force_authenticate(self.organizador)
         response = self.client.get(reverse("listado_invitacions", args=[self.evento.id]))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["invitacions"][0]["resposta1"], ["XL", "S"])
+        self.assertEqual(response.data["invitacions"][0]["resposta1"], ["XL"])
 
     def test_organizer_saves_individual_invitation_emails(self):
         self.client.force_authenticate(self.organizador)
@@ -386,20 +389,21 @@ class PreguntasReservaTests(TestCase):
 
     def test_con_plano_stores_answers_and_keeps_them_on_confirmation(self):
         payload = {
-            "zona": "central", "entradas": [{"row": 1, "seat": 1}],
-            "email": "buyer@example.com", "resposta1": ["M", "XS"], "resposta2": ["A"],
+            "zona": "central", "entradas": [{"row": 1, "seat": 1}, {"row": 1, "seat": 2}],
+            "email": "buyer@example.com", "resposta1": ["M", "XS"], "resposta2": ["A", "A"],
         }
         url = reverse("reservar_entradas", args=[self.evento.id])
         response = self.client.post(url, payload, format="json")
         self.assertEqual(response.status_code, 200, response.data)
-        reserva = ReservaButaca.objects.get(evento=self.evento)
-        self.assertEqual(reserva.resposta1, ["M", "XS"])
+        reservas = list(ReservaButaca.objects.filter(evento=self.evento).order_by("id"))
+        self.assertEqual([reserva.resposta1 for reserva in reservas], [["M"], ["XS"]])
         response = self.client.post(url, {**payload, "confirmada": True}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
-        reserva.refresh_from_db()
-        self.assertEqual(reserva.estado, ReservaButaca.ESTADO_CONFIRMADO)
-        self.assertEqual(reserva.numero_entrada, 1)
-        self.assertEqual(reserva.resposta1, ["M", "XS"])
+        for idx, reserva in enumerate(reservas):
+            reserva.refresh_from_db()
+            self.assertEqual(reserva.estado, ReservaButaca.ESTADO_CONFIRMADO)
+            self.assertEqual(reserva.numero_entrada, idx + 1)
+            self.assertEqual(reserva.resposta1, [["M"], ["XS"]][idx])
 
     def test_confirmation_keeps_original_answers_if_event_questions_change(self):
         url = reverse("reservar_entradas", args=[self.evento.id])
@@ -424,6 +428,7 @@ class PreguntasReservaTests(TestCase):
             {"resposta1": ["XL"], "resposta2": []},
             {"resposta1": ["outra"], "resposta2": ["A"]},
             {"resposta1": ["XL", "XL"], "resposta2": ["A"]},
+            {"resposta1": ["XL", "S"], "resposta2": ["A"]},
             {"resposta1": "XL", "resposta2": ["A"]},
         ):
             for name, payload in (
@@ -434,6 +439,21 @@ class PreguntasReservaTests(TestCase):
                     "PUT" if name == "invitacions_sen_plano" else "POST",
                     reverse(name, args=[self.evento.id]),
                     json.dumps({**payload, **answers}), content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(ReservaButaca.objects.exists())
+
+    def test_multiple_tickets_require_one_answer_per_closed_question(self):
+        for name, payload in (
+            ("invitacions_sen_plano", {"cantidade": 2}),
+            ("reservar_entradas", {"zona": "central", "entradas": [{"row": 1, "seat": 1}, {"row": 1, "seat": 2}]}),
+        ):
+            for answer in (["XL"], ["XL", ""], ["XL", "S", "M"]):
+                response = self.client.generic(
+                    "PUT" if name == "invitacions_sen_plano" else "POST",
+                    reverse(name, args=[self.evento.id]),
+                    json.dumps({**payload, "resposta1": answer, "resposta2": ["A", "A"]}),
+                    content_type="application/json",
                 )
                 self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(ReservaButaca.objects.exists())
@@ -606,6 +626,101 @@ class PdfListadoRespostasTests(TestCase):
         self.assertIn("28 Nov 2026, 18:30", text)
 
 
+class ReservaPublicaPagamentoManualTests(TestCase):
+    def setUp(self):
+        self.organizador = get_user_model().objects.create_user(
+            username="manual-org", email="manual-org@example.com", password="test"
+        )
+        self.evento = Evento.objects.create(
+            organizador=self.organizador, tipo_evento="Concerto", nome_evento="Evento",
+            descripcion_evento="Descrición", data_evento=timezone.now() + timedelta(days=30),
+            localizacion="Teatro", entradas_venta=10,
+            prezo_recibe_organizador=Decimal("10.00"), prezo_venta=Decimal("10.00"),
+            tipo_gestion_entrada=Evento.TIPO_ENTRADA_MANUAL,
+        )
+        self.client = APIClient()
+
+    def test_public_reservation_by_organizer_is_sale_with_unpaid_ticket_and_email(self):
+        self.client.force_authenticate(self.organizador)
+        for endpoint, method, payload in (
+            ("invitacions_sen_plano", "put", {"cantidade": 1, "nome_xeral": "Compradora"}),
+            ("reservar_entradas", "post", {"zona": "central", "entradas": [{"row": 1, "seat": 1}]}),
+        ):
+            with self.subTest(endpoint=endpoint):
+                response = getattr(self.client, method)(
+                    reverse(endpoint, args=[self.evento.id]),
+                    {**payload, "orixe_reserva": "publica", "email": "buyer@example.com"},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                reserva = ReservaButaca.objects.get(id=response.data["reservas"][0]["id"])
+                self.assertEqual(reserva.tipo_reserva, ReservaButaca.TIPO_RESERVA_VENTA)
+                self.assertEqual(reserva.email, "buyer@example.com")
+                with patch("eventos.email_entradas.resend.Emails.send") as send:
+                    response = self.client.post(
+                        reverse("enviar_entradas", args=[self.evento.id]),
+                        {"entradas": [{"id": reserva.id}], "email": reserva.email},
+                        format="json",
+                    )
+                self.assertEqual(response.status_code, 200, response.data)
+                message = send.call_args.args[0]
+                self.assertIn("As túas Entradas", message["html"])
+                self.assertNotIn("<h1>Invitacións</h1>", message["html"])
+                pdf = BytesIO(base64.b64decode(message["attachments"][0]["content"]))
+                text = PdfReader(pdf).pages[0].extract_text()
+                self.assertIn("Non pagada", text)
+                self.assertNotIn("Invitación", text)
+
+    def test_public_reservation_by_organizer_requires_online_payment(self):
+        self.evento.tipo_gestion_entrada = Evento.TIPO_ENTRADA_PAGINA
+        self.evento.save()
+        self.client.force_authenticate(self.organizador)
+        for endpoint, method, payload in (
+            ("invitacions_sen_plano", "put", {"cantidade": 1}),
+            ("reservar_entradas", "post", {"zona": "central", "entradas": [{"row": 1, "seat": 1}]}),
+        ):
+            with self.subTest(endpoint=endpoint):
+                response = getattr(self.client, method)(
+                    reverse(endpoint, args=[self.evento.id]),
+                    {**payload, "orixe_reserva": "publica", "email": "buyer@example.com"},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                reserva = ReservaButaca.objects.get(id=response.data["reservas"][0]["id"])
+                self.assertEqual(reserva.tipo_reserva, ReservaButaca.TIPO_RESERVA_VENTA)
+                self.assertEqual(reserva.estado, ReservaButaca.ESTADO_TEMPORAL)
+
+    def test_only_event_organizer_can_create_invitations(self):
+        for authenticated, tipo in ((False, ReservaButaca.TIPO_RESERVA_VENTA), (True, ReservaButaca.TIPO_RESERVA_INVITACION)):
+            self.client.force_authenticate(self.organizador if authenticated else None)
+            for endpoint, method, payload in (
+                ("invitacions_sen_plano", "put", {"cantidade": 1}),
+                ("reservar_entradas", "post", {"zona": "central", "entradas": [{"row": 1, "seat": 1 if authenticated else 2}]}),
+            ):
+                with self.subTest(authenticated=authenticated, endpoint=endpoint):
+                    response = getattr(self.client, method)(
+                        reverse(endpoint, args=[self.evento.id]),
+                        {**payload, "orixe_reserva": "organizador"},
+                        format="json",
+                    )
+                    self.assertEqual(response.status_code, 200, response.data)
+                    reserva = ReservaButaca.objects.get(id=response.data["reservas"][0]["id"])
+                    self.assertEqual(reserva.tipo_reserva, tipo)
+
+    def test_online_and_free_ticket_watermarks_remain_unchanged(self):
+        reserva = ReservaButaca.objects.create(
+            evento=self.evento, tipo_reserva=ReservaButaca.TIPO_RESERVA_VENTA,
+            estado=ReservaButaca.ESTADO_CONFIRMADO, nome_titular="Compradora",
+            email="buyer@example.com", zona="sen-plano",
+        )
+        for tipo, marca in ((Evento.TIPO_ENTRADA_PAGINA, "Pagado"), (Evento.TIPO_ENTRADA_GRATIS, "De Balde")):
+            with self.subTest(tipo=tipo):
+                self.evento.tipo_gestion_entrada = tipo
+                texto = PdfReader(xerar_pdf_entrada(reserva, self.evento)).pages[0].extract_text()
+                self.assertIn(marca, texto)
+                self.assertNotIn("Non pagada", texto)
+
+
 class PdfEntradaInvitacionTests(TestCase):
     def test_invitation_pdf_shows_zero_cost_without_fees_or_payment_details(self):
         organizador = get_user_model().objects.create_user(
@@ -639,6 +754,7 @@ class PdfEntradaInvitacionTests(TestCase):
         texto = "\n".join(paxina.extract_text() or "" for paxina in PdfReader(pdf).pages)
 
         self.assertIn("0 €", texto)
+        self.assertIn("Invitación", texto)
         self.assertNotIn("12.50", texto)
         self.assertNotIn("xestión", texto.lower())
         self.assertNotIn("Non debe aparecer", texto)

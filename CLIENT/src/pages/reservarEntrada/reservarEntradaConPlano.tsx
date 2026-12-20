@@ -81,6 +81,12 @@ export default function ReservarEntrada() {
 
   // Gardar todas as seleccións cando se eliminan butacas
   const handleEliminarButaca = (_seat: any, idx: number) => {
+    if (evento) {
+      setRespostas(prev => ({
+        resposta1: evento.resposta1.length ? prev.resposta1.filter((_, i) => i !== idx) : prev.resposta1,
+        resposta2: evento.resposta2.length ? prev.resposta2.filter((_, i) => i !== idx) : prev.resposta2,
+      }));
+    }
     setEntradasSeleccionadas(prev => {
       const novas = prev.filter((_, i) => i !== idx);
       if (!id) return novas;
@@ -297,7 +303,7 @@ export default function ReservarEntrada() {
               </div>
             </div>
 
-            <PreguntasReserva evento={evento} respostas={respostas} onChange={setRespostas} />
+            <PreguntasReserva evento={evento} respostas={respostas} cantidade={entradasSeleccionadas.length} onChange={setRespostas} />
 
             {/* Cuadro resumen de entradas seleccionadas */}
             <div className="mt-3">
@@ -377,12 +383,13 @@ export default function ReservarEntrada() {
                         setModalError("Debes seleccionar polo menos unha butaca");
                         return;
                       }
-                      if (faltanRespostas(evento, respostas)) {
+                      if (faltanRespostas(evento, respostas, entradasConNome.length)) {
                         setModalError("Responde a todas as preguntas do organizador.");
                         return;
                       }
                       const payload = {
                         zona: entradasConNome[0]?.zona || "central",
+                        orixe_reserva: "publica",
                         entradas: entradasConNome,
                         email: email,
                         nome_titular: nome,
@@ -419,6 +426,7 @@ export default function ReservarEntrada() {
                         // Evento sen plano: PUT a invitacions-sen-plano
                         const reservaPayload = {
                           cantidade: entradasConNome.length,
+                          orixe_reserva: "publica",
                           email: email,
                           nomes: entradasConNome.map(e => e.nome),
                           nome_xeral: nome,

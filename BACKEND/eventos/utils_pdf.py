@@ -756,7 +756,7 @@ def xerar_pdf_entrada(reserva, evento, tipo_pdf="entrada"):
         elif is_de_balde:
             watermark_text = "De Balde"
         else:
-            watermark_text = "Pagado" if show_pagado else "Non Pagado"
+            watermark_text = "Pagado" if show_pagado else "Non pagada"
         _debuxar_marca_auga(p, width, height, watermark_text, cor)
 
     # Reducir marxe superior para subir o texto

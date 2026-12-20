@@ -111,6 +111,7 @@ const InfoPagamento_teu: React.FC<InfoPagamentoProps> = ({ amountTotal }) => {
         },
         body: JSON.stringify({
           zona: zona,
+          orixe_reserva: "publica",
           entradas: pendingSeats,
           email: pendingEmail,
           nome: pendingNome,

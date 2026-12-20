@@ -1,6 +1,7 @@
 import { getAccessToken } from "../../../utils/authSession";
 import { useEffect, useMemo, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
+import GraficoRespostas from "./GraficoRespostas";
 
 interface ReservaSinPlanoProps {
   eventoId: number;
@@ -20,12 +21,20 @@ interface ReservaGrafico {
   tipo_reserva: string;
   estado: string;
   data_creacion: string | null;
+  pregunta1: string;
+  resposta1: string[];
+  pregunta2: string;
+  resposta2: string[];
 }
 
 interface EventoGrafico {
   data_creacion: string;
   data_peche_taquilla?: string | null;
   taquilla_pechada?: boolean;
+  pregunta1: string;
+  resposta1: string[];
+  pregunta2: string;
+  resposta2: string[];
 }
 
 interface VendaDiaria {
@@ -175,8 +184,12 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
 
   if (cargando) return <p className="text-muted mb-3">Cargando gráfica de vendas...</p>;
   if (erro) return <div className="alert alert-danger mb-3" role="alert">{erro}</div>;
-  if (!evento || vendasDiarias.length === 0) {
-    return <p className="text-muted mb-3">Non hai datos dispoñibles para a gráfica de vendas.</p>;
+  if (!evento) return null;
+  if (vendasDiarias.length === 0) {
+    return <>
+      <p className="text-muted mb-3">Non hai datos dispoñibles para a gráfica de vendas.</p>
+      <GraficoRespostas evento={evento} reservas={reservas} />
+    </>;
   }
 
   const vendaHover = puntoHover === null ? null : vendasDiarias[puntoHover];
@@ -331,6 +344,7 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
         )}
         </svg>
       </div>
+      <GraficoRespostas evento={evento} reservas={reservas} />
     </div>
   );
 }

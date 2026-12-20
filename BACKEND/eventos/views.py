@@ -408,8 +408,8 @@ def eliminar_evento_definitivo_view(request, pk):
     evento.delete()
     return Response(status=204)
     
-def _respostas_reserva(evento, data, is_event_organizer):
-    respostas = {}
+def _respostas_reserva(evento, data, is_event_organizer, cantidade):
+    respostas = [{} for _ in range(cantidade)]
     for numero in (1, 2):
         pregunta = getattr(evento, f"pregunta{numero}")
         opcions = getattr(evento, f"resposta{numero}")
@@ -422,12 +422,17 @@ def _respostas_reserva(evento, data, is_event_organizer):
             if len(seleccion) > 1 or any(not r.strip() for r in seleccion):
                 raise ValueError(f"Introduce unha resposta válida para a pregunta {numero}.")
             seleccion = [r.strip() for r in seleccion]
-        elif len(seleccion) != len(set(seleccion)) or any(r not in opcions for r in seleccion):
-            raise ValueError(f"Selecciona opcións válidas para a pregunta {numero}.")
-        if pregunta and not seleccion and not is_event_organizer:
+        elif pregunta and opcions:
+            if any(r not in opcions for r in seleccion) or (
+                seleccion and len(seleccion) != cantidade
+            ):
+                raise ValueError(f"Selecciona unha opción válida por entrada para a pregunta {numero}.")
+        if pregunta and not seleccion and cantidade and not is_event_organizer:
             raise ValueError(f"Responde á pregunta {numero}.")
-        respostas[f"pregunta{numero}"] = pregunta if seleccion else ""
-        respostas[f"resposta{numero}"] = seleccion
+        for idx, resposta in enumerate(respostas):
+            valor = [seleccion[idx]] if opcions and seleccion else seleccion
+            resposta[f"pregunta{numero}"] = pregunta if valor else ""
+            resposta[f"resposta{numero}"] = valor
     return respostas
 
 
@@ -435,6 +440,9 @@ def _respostas_reserva(evento, data, is_event_organizer):
 @permission_classes([AllowAny])
 def reservar_entradas(request, evento_id):
     evento = get_object_or_404(Evento, id=evento_id)
+    orixe_reserva = request.data.get("orixe_reserva")
+    if orixe_reserva not in (None, "publica", "organizador"):
+        return Response({"error": "A orixe da reserva non é válida"}, status=400)
     if evento.taquilla_pechada and not (request.user and request.user.is_authenticated and request.user.id == evento.organizador_id):
         return Response({"error": "A taquilla deste evento está pechada"}, status=400)
     entradas = request.data.get("entradas")
@@ -509,6 +517,7 @@ def reservar_entradas(request, evento_id):
             and request.user.is_authenticated
             and not isinstance(request.user, AnonymousUser)
             and request.user.id == evento.organizador_id
+            and orixe_reserva != "publica"
         )
         organizador = request.user if is_event_organizer else None
         tipo_reserva = ReservaButaca.TIPO_RESERVA_INVITACION if is_event_organizer else ReservaButaca.TIPO_RESERVA_VENTA
@@ -522,7 +531,7 @@ def reservar_entradas(request, evento_id):
             else:
                 estado = ReservaButaca.ESTADO_CONFIRMADO
 
-        for seat_obj in seats:
+        for idx, seat_obj in enumerate(seats):
             row = seat_obj["row"]
             seat = seat_obj["seat"]
             nome_titular_seat = seat_obj.get("nome_titular")
@@ -557,7 +566,7 @@ def reservar_entradas(request, evento_id):
             # Create new reservation (only when no existing non-canceled reservation found)
             if respostas is None:
                 try:
-                    respostas = _respostas_reserva(evento, request.data, is_event_organizer)
+                    respostas = _respostas_reserva(evento, request.data, is_event_organizer, len(seats))
                 except ValueError as exc:
                     transaction.set_rollback(True)
                     return Response({"error": str(exc)}, status=400)
@@ -584,7 +593,7 @@ def reservar_entradas(request, evento_id):
                 email=email,
                 fecha_expiracion=fecha_expiracion if estado == ReservaButaca.ESTADO_TEMPORAL else None,
                 estado=estado,
-                **respostas,
+                **respostas[idx],
             )
             if not reserva.codigo_validacion:
                 letras = ''.join(random.choices(string.ascii_uppercase, k=3))
@@ -885,12 +894,14 @@ def invitacions_sen_plano(request, evento_id):
     nome_xeral = (request.data.get("nome_xeral") or "").strip()
     email_suscripcion = (request.data.get("email_suscripcion") or "").strip()
     email = (request.data.get("email") or "").strip()
-    is_event_organizer = request.user.is_authenticated and request.user.id == evento.organizador_id
-    try:
-        respostas = _respostas_reserva(evento, request.data, is_event_organizer)
-    except ValueError as exc:
-        return Response({"error": str(exc)}, status=400)
-
+    orixe_reserva = request.data.get("orixe_reserva")
+    if orixe_reserva not in (None, "publica", "organizador"):
+        return Response({"error": "A orixe da reserva non é válida"}, status=400)
+    is_event_organizer = (
+        request.user.is_authenticated
+        and request.user.id == evento.organizador_id
+        and orixe_reserva != "publica"
+    )
     try:
         cantidade = int(cantidade)
     except (TypeError, ValueError):
@@ -929,10 +940,13 @@ def invitacions_sen_plano(request, evento_id):
             "error": f"Non podes reservar {cantidade} invitacións. Só hai {entradas_disponibles} entrada{'s' if entradas_disponibles != 1 else ''} dispoñible{'s' if entradas_disponibles != 1 else ''}."
         }, status=400)
 
+    try:
+        respostas = _respostas_reserva(evento, request.data, is_event_organizer, cantidade)
+    except ValueError as exc:
+        return Response({"error": str(exc)}, status=400)
+
     with transaction.atomic():
         novas = []
-        # Determine reservation type based on authentication
-        is_event_organizer = request.user and request.user.is_authenticated and request.user.id == evento.organizador_id
         tipo_reserva = ReservaButaca.TIPO_RESERVA_INVITACION if is_event_organizer else ReservaButaca.TIPO_RESERVA_VENTA
         paga_en_pagina = evento.tipo_gestion_entrada in (Evento.TIPO_ENTRADA_PAGINA, 'a través da páxina')
         estado = ReservaButaca.ESTADO_TEMPORAL if paga_en_pagina and not is_event_organizer else ReservaButaca.ESTADO_CONFIRMADO
@@ -970,7 +984,7 @@ def invitacions_sen_plano(request, evento_id):
                     estado=estado,
                     fecha_expiracion=fecha_expiracion,
                     email=email_reserva,
-                    **respostas,
+                    **respostas[idx],
                 )
             )
         novas_objs = []

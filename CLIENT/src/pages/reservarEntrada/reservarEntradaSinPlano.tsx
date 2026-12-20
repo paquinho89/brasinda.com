@@ -84,11 +84,14 @@ export default function ReservarEntradaSinPlano() {
 	const handleCantidadeChange = (value: string) => {
 		setErrorCantidade("");
 		const parsed = Number.parseInt(value, 10);
-		if (Number.isNaN(parsed)) {
-			setCantidadeReservar(0);
-			return;
+		const cantidade = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+		setCantidadeReservar(cantidade);
+		if (evento) {
+			setRespostas(prev => ({
+				resposta1: evento.resposta1.length ? prev.resposta1.slice(0, cantidade) : prev.resposta1,
+				resposta2: evento.resposta2.length ? prev.resposta2.slice(0, cantidade) : prev.resposta2,
+			}));
 		}
-		setCantidadeReservar(Math.max(0, parsed));
 	};
 
 	const handleNomeAsistenteChange = (idx: number, value: string) => {
@@ -127,17 +130,16 @@ export default function ReservarEntradaSinPlano() {
 		setErrorCantidade("");
 
 		if (!evento) return;
-		if (faltanRespostas(evento, respostas)) {
-			setError("Responde a todas as preguntas do organizador.");
-			return;
-		}
-
 		if (cantidadeReservar <= 0) {
 			setErrorCantidade("Debes seleccionar polo menos unha entrada");
 			return;
 		}
 		if (cantidadeReservar > MAX_ENTRADAS) {
 			setErrorCantidade(`Non podes reservar máis de ${MAX_ENTRADAS} entradas.`);
+			return;
+		}
+		if (faltanRespostas(evento, respostas, cantidadeReservar)) {
+			setError("Responde a todas as preguntas do organizador.");
 			return;
 		}
 		if (!emailSuscripcion.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailSuscripcion.trim())) {
@@ -164,6 +166,7 @@ export default function ReservarEntradaSinPlano() {
 				},
 				body: JSON.stringify({
 					cantidade: cantidadeReservar,
+					orixe_reserva: "publica",
 					email: emailSuscripcion,
 					nomes: nomesParaGardar,
 					nome_xeral: nomeXeral,
@@ -415,7 +418,7 @@ export default function ReservarEntradaSinPlano() {
 							</div>
 						)}
 
-						<PreguntasReserva evento={evento} respostas={respostas} onChange={setRespostas} />
+						<PreguntasReserva evento={evento} respostas={respostas} cantidade={Math.min(cantidadeReservar, MAX_ENTRADAS)} onChange={setRespostas} />
 
 						{evento.prezo_evento != null && (
 							<p className="mt-3 mb-4">
