@@ -2,9 +2,12 @@ import { getAccessToken } from "../../../utils/authSession";
 import { useEffect, useMemo, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
 import GraficoRespostas from "./GraficoRespostas";
+import PreguntasReserva, { respostasIniciais } from "../../reservarEntrada/PreguntasReserva";
+import type { PreguntasEvento } from "../../reservarEntrada/PreguntasReserva";
 
 interface ReservaSinPlanoProps {
   eventoId: number;
+  evento: PreguntasEvento;
   entradasVenta: number;
   entradasVendidas: number;
   entradasReservadas: number;
@@ -351,6 +354,7 @@ export function GraficoVendasEvento({ eventoId }: { eventoId: number }) {
 
 export default function ReservaSinPlano({
   eventoId,
+  evento,
   onEntradasUpdate,
   botaoEstilo = "reserva-entrada-btn",
   botaoTexto = "Gardar Invitacións",
@@ -361,6 +365,7 @@ export default function ReservaSinPlano({
   const [nomearTodas, setNomearTodas] = useState(false);
   const [nomesInvitacions, setNomesInvitacions] = useState<string[]>([]);
   const [emailsInvitacions, setEmailsInvitacions] = useState<string[]>([]);
+  const [respostas, setRespostas] = useState(respostasIniciais);
   const [gardando, setGardando] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -436,12 +441,12 @@ export default function ReservaSinPlano({
 
   const handleCantidadeChange = (value: string) => {
     const parsed = Number.parseInt(value, 10);
-    if (Number.isNaN(parsed)) {
-      setCantidadeReservar(0);
-      return;
-    }
-    const normalizada = Math.max(0, parsed);
+    const normalizada = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
     setCantidadeReservar(normalizada);
+    setRespostas(prev => ({
+      resposta1: prev.resposta1.slice(0, normalizada),
+      resposta2: prev.resposta2.slice(0, normalizada),
+    }));
   };
 
   const handleNomeInvitacionChange = (idx: number, value: string) => {
@@ -465,6 +470,7 @@ export default function ReservaSinPlano({
     setNomesInvitacions([]);
     setEmailsInvitacions([]);
     setNomearTodas(false);
+    setRespostas(respostasIniciais());
   };
 
   const gardarReserva = async () => {
@@ -501,6 +507,12 @@ export default function ReservaSinPlano({
           cantidade: cantidadeReservar,
           nomes: nomesParaGardar,
           emails: emailsParaGardar,
+          ...Object.fromEntries(([1, 2] as const).map(numero => {
+            const key = `resposta${numero}` as const;
+            return [key, evento[`pregunta${numero}`]
+              ? Array.from({ length: cantidadeReservar }, (_, i) => respostas[key][i] ?? "")
+              : []];
+          })),
         }),
       });
 
@@ -528,7 +540,6 @@ export default function ReservaSinPlano({
       onEntradasUpdate?.();
     } catch (e: any) {
       setErro(e.message || "Produciuse un erro ao gardar as invitacións.");
-      limparFormulario();
     } finally {
       setGardando(false);
     }
@@ -594,6 +605,18 @@ export default function ReservaSinPlano({
           </div>
           <p className="text-muted mt-2 mb-0">*Se introduces o email enviaráselle a invitación ao correo.</p>
         </div>
+      )}
+
+      {cantidadeReservar > 0 && (evento.pregunta1 || evento.pregunta2) && (
+        <PreguntasReserva
+          evento={evento}
+          respostas={respostas}
+          cantidade={cantidadeReservar}
+          onChange={setRespostas}
+          textoLibrePorEntrada
+          etiquetaEntrada="invitación"
+          agruparPorEntrada
+        />
       )}
 
       <div className="d-flex justify-content-start">

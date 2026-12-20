@@ -1,7 +1,7 @@
 import { Container, Card, Form, Button } from "react-bootstrap";
 import { useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaCalendarAlt } from "react-icons/fa";
 import DatePicker, { registerLocale } from "react-datepicker";
 import { gl } from "date-fns/locale/gl";
 import "react-datepicker/dist/react-datepicker.css";
@@ -105,7 +105,7 @@ export default function Fecha() {
     <Container className="py-5 d-flex justify-content-center">
       <Card className="shadow-sm" style={{ maxWidth: "600px", width: "100%" }}>
         <Card.Body className="p-4">
-          <h3 className="text-center mb-3">Data do evento</h3>
+          <h3 className="text-center mb-3"><FaCalendarAlt aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Data do evento</h3>
           <Form>
             {/* Data */}
             <Form.Group className="mb-3">

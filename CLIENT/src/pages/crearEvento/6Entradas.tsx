@@ -3,7 +3,7 @@ import { useOutletContext, useNavigate } from "react-router-dom";
 import { Button, Form, Container, Card } from "react-bootstrap";
 import { aforoAuditorios } from "../planoAuditorios/aforoAuditorios";
 import type { OutletContext } from "../crearEvento/0ElementoPadre";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaUsers } from "react-icons/fa";
 
 const Entradas: React.FC = () => {
   const { evento, setEvento } = useOutletContext<OutletContext>();
@@ -47,7 +47,7 @@ const Entradas: React.FC = () => {
       <Card className="shadow-sm" style={{ maxWidth: "600px", width: "100%" }}>
         <Card.Body className="p-4">
           <h3 className="text-center mb-4">
-            Número de prazas
+            <FaUsers aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Número de prazas
           </h3>
           <Form>
             <Form.Group className="mb-3">

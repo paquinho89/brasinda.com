@@ -170,7 +170,12 @@
 
       {% for reserva in evento_info.reservas %}
       <div class="validation-code">
-        {% if reserva.numero_entrada %}<div>Número de entrada: {{ reserva.numero_entrada }}</div>{% endif %}
+        {% if reserva.numero_entrada %}
+        <span class="validation-code-label">Número de entrada</span>
+        <div class="validation-code-value">{{ reserva.numero_entrada }}</div>
+      </div>
+      {% endif %}
+      <div class="validation-code">
         <span class="validation-code-label">Código de validación</span>
         <div class="validation-code-value">{{ reserva.codigo_validacion }}</div>
       </div>

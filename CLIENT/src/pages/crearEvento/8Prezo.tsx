@@ -2,10 +2,51 @@ import { Button, Container, Form, Card, InputGroup } from "react-bootstrap";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import React, { useState, useEffect } from "react";
 import type { OutletContext } from "./0ElementoPadre";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaCoins, FaExclamationTriangle, FaInfoCircle } from "react-icons/fa";
 import { ZONAS_AUDITORIOS } from "../planoAuditorios/ZonasAuditorios";
-import { FaExclamationTriangle } from "react-icons/fa";
 import { calcularPrezo } from "../../utils/prezos";
+
+export function AxudaIve() {
+  const detailsRef = React.useRef<HTMLDetailsElement>(null);
+
+  return (
+    <details ref={detailsRef} style={{ marginTop: 10, fontSize: "0.95rem" }}>
+      <summary style={{ display: "block", listStyle: "none", cursor: "pointer", color: "#000", textDecoration: "none" }}>
+        <FaInfoCircle aria-hidden="true" className="me-1" style={{ color: "#ff0093", fontSize: "1.2em" }} />Tes dúbidas sobre que IVE aplicar?
+      </summary>
+      <div className="mt-3">
+        <div className="d-flex align-items-start justify-content-between gap-3">
+          <p><strong>Actividades co IVE reducido (10%):</strong></p>
+          <button
+            type="button"
+            className="btn-close"
+            aria-label="Pechar información do IVE"
+            onClick={() => {
+              if (detailsRef.current) {
+                detailsRef.current.open = false;
+                detailsRef.current.querySelector("summary")?.focus();
+              }
+            }}
+          />
+        </div>
+        <ul>
+          <li><strong>Espectáculos culturais en vivo:</strong> Concertos, obras de teatro, danza circo ou cinema.</li>
+          <li><strong>Espazos culturais:</strong> Acceso a museos, galerías de arte, exposicións, bibliotecas, arquivos e monumentos.</li>
+          <li><strong>Hostalaría e restauración:</strong> Catas de viño ou experiencias gastronómicas onde o servizo principal sexa a subministración de comida e bebida (sempre que non sexa un evento mixto en salas de festas ou discotecas).</li>
+          <li><strong>Transporte de viaxeiros.</strong> Excursións en autobús, barco turístico ou traslados vinculados á actividade (se se facturan como transporte de viaxeiros).</li>
+        </ul>
+        <p><strong>Actividades co IVE normal (21%):</strong></p>
+        <ul>
+          <li><strong>Eventos deportivos profesionais:</strong> Partidos de fútbol, baloncesto ou competicións deportivas de pago.</li>
+          <li><strong>Talleres de formación non regrada:</strong> Obradoiros de cociña, cerámica, pintura, fotografía ou calquera curso práctico de lecer.</li>
+          <li><strong>Eventos corporativos e profesionais.</strong> Congresos, feiras comerciais, seminarios, conferencias de negocios e actividades de team building para empresas.</li>
+          <li><strong>Lecer nocturno.</strong> Entradas a discotecas, salas de festas e pubs.</li>
+          <li><strong>Turismo activo e deporte.</strong> Rutas de sendeirismo, escalada, rafting, surf...</li>
+        </ul>
+      </div>
+    </details>
+  );
+}
 
 const PrezoContaBancaria: React.FC = () => {
   // 5% gastos de xestión (usado nos cálculos inline)
@@ -181,7 +222,7 @@ const PrezoContaBancaria: React.FC = () => {
   <Container className="py-5 d-flex justify-content-center">
     <Card className="shadow-sm" style={{ maxWidth: "700px", width: "100%" }}>
       <Card.Body className="p-4">
-        <h3 className="text-center mb-4">Prezo da entrada</h3>
+        <h3 className="text-center mb-4"><FaCoins aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Prezo da entrada</h3>
         {/* Botón para mostrar/ocultar zonas do auditorio para calquera auditorio con zonas */}
         {/* Eliminado: bloque de visualización de zonas do auditorio */}
         <Form onSubmit={handleSubmit}>
@@ -241,7 +282,7 @@ const PrezoContaBancaria: React.FC = () => {
                     return (
                       <>
                         <div style={{ marginBottom: 12 }}>
-                          <h5 style={{ marginBottom: 10 }}>IVE</h5>
+                          <h5 style={{ marginBottom: 10 }}><strong>Selecciona o tipo de IVE:</strong></h5>
                           <Form.Check
                             type="radio"
                             id="sen-ive"
@@ -268,12 +309,10 @@ const PrezoContaBancaria: React.FC = () => {
                             checked={iveRate === 0.21}
                             onChange={() => setIveRate(0.21)}
                           />
-                          <div style={{ marginTop: 10, fontSize: "0.95rem", color: "#333" }}>
-                            IVE por entrada = {prezo && !isNaN(Number(prezo.replace(",", "."))) ? (Number(prezo.replace(",", ".")) * (iveRate ?? 0)).toFixed(2).replace(".", ",") : "0,00"} €
-                          </div>
+                          <AxudaIve />
                         </div>
                         <div className="mt-3" style={{ paddingTop: 14, borderTop: "1px solid #dee2e6" }}>
-                          <h5 style={{ marginBottom: 10 }}>Gastos de Xestión</h5>
+                          <h5 style={{ marginBottom: 10 }}><strong>Gastos de Xestión</strong></h5>
                           <div style={{ fontSize: "1rem", marginBottom: 10 }}>
                             {fmtGastos
                               ? <>
@@ -415,7 +454,7 @@ const PrezoContaBancaria: React.FC = () => {
               {mostrarZonas && isGestionPagina && (
                 <>
                   <div style={{ paddingBottom: 18, marginBottom: 24, borderBottom: "1px solid #dee2e6" }}>
-                    <h5 style={{ marginBottom: 10 }}>IVE</h5>
+                    <h5 style={{ marginBottom: 10 }}><strong>Selecciona o tipo de IVE:</strong></h5>
                     <Form.Check
                       type="radio"
                       id="sen-ive-zona-superior"
@@ -442,6 +481,7 @@ const PrezoContaBancaria: React.FC = () => {
                       checked={iveRate === 0.21}
                       onChange={() => setIveRate(0.21)}
                     />
+                    <AxudaIve />
                   </div>
                   <div style={{ marginBottom: 16 }}>
                     <h5 style={{ marginBottom: 10 }}>Gastos de Xestión</h5>

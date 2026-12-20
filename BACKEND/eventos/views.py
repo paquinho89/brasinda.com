@@ -408,7 +408,7 @@ def eliminar_evento_definitivo_view(request, pk):
     evento.delete()
     return Response(status=204)
     
-def _respostas_reserva(evento, data, is_event_organizer, cantidade):
+def _respostas_reserva(evento, data, is_event_organizer, cantidade, permitir_respostas_individuais=False):
     respostas = [{} for _ in range(cantidade)]
     for numero in (1, 2):
         pregunta = getattr(evento, f"pregunta{numero}")
@@ -419,18 +419,24 @@ def _respostas_reserva(evento, data, is_event_organizer, cantidade):
         if not pregunta and seleccion:
             raise ValueError(f"Non hai pregunta {numero} para responder.")
         if pregunta and not opcions:
-            if len(seleccion) > 1 or any(not r.strip() for r in seleccion):
+            cantidades_validas = (0, 1, cantidade) if is_event_organizer or permitir_respostas_individuais else (0, 1)
+            if len(seleccion) not in cantidades_validas or (
+                not is_event_organizer and any(not r.strip() for r in seleccion)
+            ):
                 raise ValueError(f"Introduce unha resposta válida para a pregunta {numero}.")
             seleccion = [r.strip() for r in seleccion]
         elif pregunta and opcions:
-            if any(r not in opcions for r in seleccion) or (
+            if any(r not in opcions and (not is_event_organizer or r != "") for r in seleccion) or (
                 seleccion and len(seleccion) != cantidade
             ):
                 raise ValueError(f"Selecciona unha opción válida por entrada para a pregunta {numero}.")
         if pregunta and not seleccion and cantidade and not is_event_organizer:
             raise ValueError(f"Responde á pregunta {numero}.")
         for idx, resposta in enumerate(respostas):
-            valor = [seleccion[idx]] if opcions and seleccion else seleccion
+            individual = opcions or ((is_event_organizer or permitir_respostas_individuais) and len(seleccion) == cantidade)
+            valor = [seleccion[idx]] if individual and seleccion and seleccion[idx] else (
+                [] if individual else [r for r in seleccion if r]
+            )
             resposta[f"pregunta{numero}"] = pregunta if valor else ""
             resposta[f"resposta{numero}"] = valor
     return respostas
@@ -941,7 +947,9 @@ def invitacions_sen_plano(request, evento_id):
         }, status=400)
 
     try:
-        respostas = _respostas_reserva(evento, request.data, is_event_organizer, cantidade)
+        respostas = _respostas_reserva(
+            evento, request.data, is_event_organizer, cantidade, permitir_respostas_individuais=True
+        )
     except ValueError as exc:
         return Response({"error": str(exc)}, status=400)
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Container, Card, Form } from "react-bootstrap";
-import { FaExclamationTriangle } from "react-icons/fa";
+import { FaExclamationTriangle, FaMapMarkerAlt } from "react-icons/fa";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import type { OutletContext } from "./0ElementoPadre";
 import { GeocoderAutocomplete } from "@geoapify/geocoder-autocomplete";
@@ -181,7 +181,7 @@ const LugarPaso: React.FC = () => {
       >
         <Card.Body className="p-4">
           <h3 className="text-center mb-4">
-            Lugar do evento
+            <FaMapMarkerAlt aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Lugar do evento
           </h3>
 
           {/* SELECT TIPO LUGAR */}

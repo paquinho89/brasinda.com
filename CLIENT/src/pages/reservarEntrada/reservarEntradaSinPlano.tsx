@@ -86,12 +86,10 @@ export default function ReservarEntradaSinPlano() {
 		const parsed = Number.parseInt(value, 10);
 		const cantidade = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
 		setCantidadeReservar(cantidade);
-		if (evento) {
-			setRespostas(prev => ({
-				resposta1: evento.resposta1.length ? prev.resposta1.slice(0, cantidade) : prev.resposta1,
-				resposta2: evento.resposta2.length ? prev.resposta2.slice(0, cantidade) : prev.resposta2,
-			}));
-		}
+		setRespostas(prev => ({
+			resposta1: prev.resposta1.slice(0, cantidade),
+			resposta2: prev.resposta2.slice(0, cantidade),
+		}));
 	};
 
 	const handleNomeAsistenteChange = (idx: number, value: string) => {
@@ -107,6 +105,7 @@ export default function ReservarEntradaSinPlano() {
 		setNomeXeral("");
 		setNomesAsistentes([]);
 		setNomearTodas(false);
+		setRespostas(respostasIniciais());
 		setSuscribirseEventos(false);
 		setEmailSuscripcion("");
 	};
@@ -138,7 +137,7 @@ export default function ReservarEntradaSinPlano() {
 			setErrorCantidade(`Non podes reservar máis de ${MAX_ENTRADAS} entradas.`);
 			return;
 		}
-		if (faltanRespostas(evento, respostas, cantidadeReservar)) {
+		if (faltanRespostas(evento, respostas, cantidadeReservar, true)) {
 			setError("Responde a todas as preguntas do organizador.");
 			return;
 		}
@@ -418,7 +417,14 @@ export default function ReservarEntradaSinPlano() {
 							</div>
 						)}
 
-						<PreguntasReserva evento={evento} respostas={respostas} cantidade={Math.min(cantidadeReservar, MAX_ENTRADAS)} onChange={setRespostas} />
+						<PreguntasReserva
+							evento={evento}
+							respostas={respostas}
+							cantidade={Math.min(cantidadeReservar, MAX_ENTRADAS)}
+							onChange={setRespostas}
+							textoLibrePorEntrada
+							agruparPorEntrada
+						/>
 
 						{evento.prezo_evento != null && (
 							<p className="mt-3 mb-4">

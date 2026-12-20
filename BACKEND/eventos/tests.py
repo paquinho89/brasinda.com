@@ -307,6 +307,31 @@ class PreguntasReservaTests(TestCase):
             self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(ReservaButaca.objects.exists())
 
+    def test_public_sen_plano_saves_free_response_per_ticket(self):
+        self.evento.resposta1 = []
+        self.evento.save()
+        response = self.client.put(
+            reverse("invitacions_sen_plano", args=[self.evento.id]),
+            {"cantidade": 3, "resposta1": [" Unha ", "Dúas", "Tres"], "resposta2": ["A", "B", "A"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        reservas = list(ReservaButaca.objects.filter(evento=self.evento).order_by("id"))
+        self.assertEqual([r.resposta1 for r in reservas], [["Unha"], ["Dúas"], ["Tres"]])
+        self.assertEqual([r.resposta2 for r in reservas], [["A"], ["B"], ["A"]])
+
+    def test_public_sen_plano_rejects_incomplete_individual_free_responses(self):
+        self.evento.resposta1 = []
+        self.evento.save()
+        url = reverse("invitacions_sen_plano", args=[self.evento.id])
+        for respostas in (["Unha", " ", "Tres"], ["Unha", "Dúas"], ["Unha", "Dúas", "Tres", "Catro"]):
+            response = self.client.put(
+                url, {"cantidade": 3, "resposta1": respostas, "resposta2": ["A", "A", "A"]},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(ReservaButaca.objects.filter(evento=self.evento).exists())
+
     def test_sen_plano_saves_one_choice_per_ticket_and_lists_them(self):
         response = self.client.put(
             reverse("invitacions_sen_plano", args=[self.evento.id]),
@@ -357,6 +382,36 @@ class PreguntasReservaTests(TestCase):
             [invitacion["email"] for invitacion in response.data["invitacions"]],
             ["ane@example.com", "brais@example.com"],
         )
+
+    def test_organizer_invitation_answers_are_individual_and_optional(self):
+        self.evento.resposta1 = []
+        self.evento.save()
+        self.client.force_authenticate(self.organizador)
+        response = self.client.put(
+            reverse("invitacions_sen_plano", args=[self.evento.id]),
+            {"cantidade": 3, "resposta1": [" Primeira ", "", "Terceira"],
+             "resposta2": ["A", "B", ""]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        reservas = list(ReservaButaca.objects.filter(evento=self.evento).order_by("id"))
+        self.assertEqual([r.resposta1 for r in reservas], [["Primeira"], [], ["Terceira"]])
+        self.assertEqual([r.resposta2 for r in reservas], [["A"], ["B"], []])
+        self.assertEqual([r.pregunta1 for r in reservas], [self.evento.pregunta1, "", self.evento.pregunta1])
+
+    def test_organizer_invitation_rejects_invalid_answer_arrays(self):
+        self.evento.resposta1 = []
+        self.evento.save()
+        self.client.force_authenticate(self.organizador)
+        url = reverse("invitacions_sen_plano", args=[self.evento.id])
+        for respostas in (
+            {"resposta1": ["Un", "Dous", "Tres"], "resposta2": ["A", "B"]},
+            {"resposta1": ["Un", "Dous"], "resposta2": ["A", "outra"]},
+            {"resposta1": ["Un", 2], "resposta2": ["A", "B"]},
+        ):
+            response = self.client.put(url, {"cantidade": 2, **respostas}, format="json")
+            self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(ReservaButaca.objects.filter(evento=self.evento).exists())
 
     def test_organizer_invitation_without_email_uses_organizer_email(self):
         self.client.force_authenticate(self.organizador)

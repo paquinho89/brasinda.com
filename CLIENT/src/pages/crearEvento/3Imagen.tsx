@@ -41,7 +41,7 @@ export async function getDefaultImageFile(tipo: string): Promise<File | null> {
 }
 import { Container, Card, Form, Button, Image } from "react-bootstrap";
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaImage } from "react-icons/fa";
 import { useRef } from "react";
 
 export default function Imagen() {
@@ -66,7 +66,7 @@ export default function Imagen() {
       <Card className="shadow-sm" style={{ maxWidth: "600px", width: "100%" }}>
         <Card.Body className="p-4">
 
-          <h3 className="text-center mb-2">Cartel ou imaxe do evento</h3>
+          <h3 className="text-center mb-2"><FaImage aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Cartel ou imaxe do evento</h3>
           <p className="text-muted text-center mb-4">
             Sube unha imaxe atractiva para promocionar o teu evento.
           </p>

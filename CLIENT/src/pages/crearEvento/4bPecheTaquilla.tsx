@@ -1,7 +1,7 @@
 import { Container, Card, Form, Button } from "react-bootstrap";
 import { useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaLock, FaLockOpen } from "react-icons/fa";
 import DatePicker, { registerLocale } from "react-datepicker";
 import { gl } from "date-fns/locale/gl";
 import type { OutletContext } from "./0ElementoPadre";
@@ -214,7 +214,7 @@ export default function PecheTaquilla() {
     <Container className="py-5 d-flex justify-content-center">
       <Card className="shadow-sm" style={{ maxWidth: "600px", width: "100%" }}>
         <Card.Body className="p-4">
-          <h3 className="text-center mb-4">Cando queres abrir a taquilla?</h3>
+          <h3 className="text-center mb-4"><FaLockOpen aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Cando queres abrir a taquilla?</h3>
           <Form>
             <div className="d-grid gap-2 mb-3">
               {OPCIONS_APERTURA.map((op) => (
@@ -279,7 +279,7 @@ export default function PecheTaquilla() {
             )}
 
             <hr className="my-4" />
-            <h3 className="text-center mb-4">Cando queres pechar a taquilla?</h3>
+            <h3 className="text-center mb-4"><FaLock aria-hidden="true" className="me-2" style={{ color: "#ff0093" }} />Cando queres pechar a taquilla?</h3>
             <div className="d-grid gap-2 mb-3">
               {OPCIONS.map((op) => (
                 <Form.Check

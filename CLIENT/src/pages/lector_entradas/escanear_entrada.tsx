@@ -14,6 +14,7 @@ const EscanearEntrada: React.FC = () => {
   const [resultado, setResultado] = useState<string | null>(null);
   const [codigoLido, setCodigoLido] = useState<string | null>(null);
   const [escaneando, setEscaneando] = useState(false);
+  const [validandoEscaneo, setValidandoEscaneo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showScanTimeout, setShowScanTimeout] = useState(false);
   const [codigoManual, setCodigoManual] = useState('');
@@ -45,7 +46,7 @@ const EscanearEntrada: React.FC = () => {
       } else {
         setResultado('❌ Non válida: ' + data.motivo);
       }
-    } catch (e) {
+    } catch {
       setResultado('Erro de conexión');
     }
   };
@@ -59,20 +60,14 @@ const EscanearEntrada: React.FC = () => {
       { fps: 10, qrbox: 250 },
       false
     );
-    let timeoutId: any = null;
-    let validando = false;
-    let ultimo = { codigo: '', time: 0 };
+    let lecturaFeita = false;
     scanner.render(
       async (decodedText: string) => {
+        if (lecturaFeita) return;
+        lecturaFeita = true;
         const codigo = decodedText.trim();
-        const agora = Date.now();
-        // A cámara segue aberta: evita repetir o mesmo QR mentres segue á vista
-        if (validando || (codigo === ultimo.codigo && agora - ultimo.time < 4000)) {
-          ultimo.time = agora;
-          return;
-        }
-        validando = true;
-        ultimo = { codigo, time: agora };
+        setValidandoEscaneo(true);
+        setEscaneando(false);
         setShowScanTimeout(false);
         setCodigoLido(codigo);
         setResultado('Validando...');
@@ -91,8 +86,7 @@ const EscanearEntrada: React.FC = () => {
         } catch (e) {
           setResultado('Erro de conexión');
         } finally {
-          validando = false;
-          ultimo.time = Date.now();
+          setValidandoEscaneo(false);
         }
       },
       () => {
@@ -100,11 +94,11 @@ const EscanearEntrada: React.FC = () => {
       }
     );
     // Se non se detecta QR en 5 segundos, mostrar mensaxe amigable
-    timeoutId = setTimeout(() => {
+    const timeoutId = setTimeout(() => {
       setShowScanTimeout(true);
     }, 12000);
     return () => {
-      scanner.clear().catch(() => {});
+      scanner.clear().catch((error: unknown) => console.error('Erro ao pechar a cámara:', error));
       clearTimeout(timeoutId);
     };
   }, [escaneando]);
@@ -127,7 +121,7 @@ const EscanearEntrada: React.FC = () => {
           <h2 style={{ fontWeight: 700, textAlign: 'center', marginBottom: 40, color: '#222' }}>Escanear entrada</h2>
           <div className="d-flex justify-content-center" style={{ marginBottom: 32 }}>
             {!escaneando && (
-              <button className="reserva-entrada-btn" onClick={() => { setResultado(null); setError(null); setCodigoLido(null); setEscaneando(true); }}>
+              <button className="reserva-entrada-btn" disabled={validandoEscaneo} onClick={() => { setResultado(null); setError(null); setCodigoLido(null); setEscaneando(true); }}>
                 Escanear código QR
               </button>
             )}

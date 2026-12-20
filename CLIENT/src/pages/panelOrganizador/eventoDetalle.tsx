@@ -413,6 +413,7 @@ export default function EventoDetalle() {
             ) : (
               <ReservaSinPlano
                 eventoId={evento.id}
+                evento={evento}
                 entradasVenta={evento.entradas_venta || 0}
                 entradasVendidas={evento.entradas_vendidas || 0}
                 entradasReservadas={evento.entradas_reservadas || 0}
